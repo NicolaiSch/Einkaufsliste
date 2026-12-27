@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Einkaufsliste</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛒</text></svg>">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap">
+<style>
+:root{--bg:#f3f6f1;--sheet:#fff;--ink:#17211b;--muted:#68756c;--line:#dfe6dd;--green:#1e6b45;--on:#fff;--red:#b83a26;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#101512;--sheet:#1a211d;--ink:#ecf1ec;--muted:#98a69c;--line:#2d3831;--green:#5cc98e;--on:#07140d;--red:#ff8f7d;color-scheme:dark}}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:17px/1.4 "Bricolage Grotesque",system-ui,sans-serif}
+header{background:var(--green);color:var(--on);padding:calc(18px + env(safe-area-inset-top)) max(16px,calc(50% - 264px)) 14px}
+h1{font-size:2rem;font-weight:800}
+h2{font-size:1rem;color:var(--muted);margin:22px 0 4px}
+#status{font-size:.85rem;opacity:.85}
+main{max-width:560px;margin:auto;padding:16px 16px calc(32px + env(safe-area-inset-bottom))}
+button,input,select{font:inherit;color:var(--ink);background:var(--sheet);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:46px;min-width:0}
+button{cursor:pointer;font-weight:600}
+:focus-visible{outline:3px solid var(--green);outline-offset:2px}
+.primary{background:var(--green);color:var(--on);border-color:var(--green)}
+#tabs{display:flex;gap:8px;overflow-x:auto;margin-top:12px;padding:3px}
+#tabs button{white-space:nowrap;background:transparent;color:var(--on);border-color:currentColor;border-radius:99px}
+#tabs .active{background:var(--sheet);color:var(--ink)}
+#form{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:8px}
+#name{grid-column:1/-1}
+ul{list-style:none;background:var(--sheet);border-radius:14px;margin-top:14px;padding:0 6px 0 14px}
+ul:empty{display:none}
+li{display:flex;align-items:center;border-bottom:1px solid var(--line)}
+li:last-child{border:0}
+label{flex:1;display:flex;align-items:center;gap:12px;min-height:56px;cursor:pointer;min-width:0}
+label input{appearance:none;flex:none;width:28px;height:28px;min-height:0;padding:0;border:2px solid var(--green);border-radius:50%}
+label input:checked{background:var(--green);box-shadow:inset 0 0 0 4px var(--sheet)}
+.name{flex:1;overflow-wrap:anywhere}
+.qty{color:var(--muted);font-weight:600;white-space:nowrap}
+.done .name{text-decoration:line-through;color:var(--muted)}
+.icon{border:0;background:none;color:var(--muted);padding:0;width:40px}
+.wide{width:100%;margin-top:12px;color:var(--red)}
+#empty{text-align:center;color:var(--muted);margin:32px 0}
+#gate{display:grid;gap:10px;margin-top:24px}
+dialog{margin:auto;width:min(90vw,360px);border:0;border-radius:16px;padding:20px;background:var(--sheet);color:var(--ink)}
+dialog::backdrop{background:#0008}
+dialog input{width:100%;margin:12px 0}
+dialog div{display:flex;flex-direction:row-reverse;gap:8px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Einkaufsliste</h1>
+  <div id="status" role="status"></div>
+  <nav id="tabs"></nav>
+</header>
+<main>
+  <form id="gate" hidden>
+    <label for="code">Gib den Zugangscode ein, um die gemeinsame Liste zu öffnen.</label>
+    <input id="code" type="password" required>
+    <button class="primary">Liste öffnen</button>
+  </form>
+  <p id="empty"></p>
+  <section id="content" hidden>
+    <form id="form" autocomplete="off">
+      <input id="name" placeholder="Was brauchst du?" aria-label="Artikel" required maxlength="80">
+      <input id="amount" inputmode="decimal" placeholder="Menge" aria-label="Menge">
+      <select id="unit" aria-label="Einheit"><option>Stk.</option><option>g</option><option>kg</option></select>
+      <button id="add" class="primary">Hinzufügen</button>
+    </form>
+    <ul id="open"></ul>
+    <h2 id="doneHead">Im Wagen</h2>
+    <ul id="done"></ul>
+    <button id="clear" class="wide"></button>
+    <button id="delList" class="wide icon">Diese Liste löschen</button>
+  </section>
+</main>
+<dialog id="dlg">
+  <form method="dialog">
+    <h3>Neue Liste</h3>
+    <input id="listName" maxlength="40" placeholder="z. B. Supermarkt" aria-label="Name der Liste">
+    <div><button value="ok" class="primary">Liste anlegen</button><button value="cancel">Abbrechen</button></div>
+  </form>
+</dialog>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, addDoc, setDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy, writeBatch } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyD0XDRS9rUVXx3f_kRHfK20vWdXb7MhiqY",
+  authDomain: "einkausliste-nico.firebaseapp.com",
+  projectId: "einkausliste-nico",
+  storageBucket: "einkausliste-nico.firebasestorage.app",
+  messagingSenderId: "940497517388",
+  appId: "1:940497517388:web:e95a6cb0b7e66e5f2f2de9"
+};
+// Offline-Speicher: funktioniert auch bei schlechtem Empfang im Laden
+const db = initializeFirestore(initializeApp(firebaseConfig), {
+  localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+});
+
+const $ = id => document.getElementById(id);
+const el = (tag, props, ...children) => {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+};
+let code, lists = [], items = [], activeId = null, editId = null, stopItems;
+
+const listsRef = () => collection(db, "lists", code, "listen");
+const itemsRef = () => collection(db, "lists", code, "listen", activeId, "artikel");
+const byAge = ref => query(ref, orderBy("createdAt"));
+const read = snap => snap.docs.map(d => ({ id: d.id, ...d.data() }));
+
+function onError(error) {
+  if (error.code === "permission-denied") {
+    localStorage.removeItem("code");
+    alert("Kein Zugriff. Prüfe den Zugangscode und die Firestore-Regeln.");
+    location.href = location.pathname;
+  } else $("status").textContent = "Fehler: " + error.code;
+}
+
+function start(value) {
+  code = value.replaceAll("/", "");
+  localStorage.setItem("code", code);
+  $("gate").hidden = true;
+  onSnapshot(byAge(listsRef()), snap => {
+    lists = read(snap);
+    const wanted = activeId || localStorage.getItem("list");
+    const next = (lists.find(l => l.id === wanted) || lists[0])?.id || null;
+    if (next !== activeId || !next) select(next); else renderTabs();
+  }, onError);
+}
+
+function select(id) {
+  stopItems?.();
+  activeId = id;
+  items = [];
+  if (id) localStorage.setItem("list", id);
+  resetForm();
+  renderTabs();
+  render();
+  if (id) stopItems = onSnapshot(byAge(itemsRef()), snap => { items = read(snap); render(); }, onError);
+}
+
+function renderTabs() {
+  $("tabs").replaceChildren(
+    ...lists.map(l => el("button", { textContent: l.name, className: l.id === activeId ? "active" : "", onclick: () => select(l.id) })),
+    el("button", { textContent: "+ Neue Liste", onclick: () => $("dlg").showModal() })
+  );
+}
+
+function row(item) {
+  const box = el("input", { type: "checkbox", checked: item.checked, onchange: () => updateDoc(doc(itemsRef(), item.id), { checked: box.checked }) });
+  const qty = item.amount ? `${item.amount.toLocaleString("de-DE")} ${item.unit}` : "";
+  return el("li", { className: item.checked ? "done" : "" },
+    el("label", {}, box, el("span", { className: "name", textContent: item.name }), el("span", { className: "qty", textContent: qty })),
+    el("button", { className: "icon", textContent: "✎", ariaLabel: "Bearbeiten", onclick: () => edit(item) }),
+    el("button", { className: "icon", textContent: "✕", ariaLabel: "Löschen", onclick: () => deleteDoc(doc(itemsRef(), item.id)) })
+  );
+}
+
+function render() {
+  const done = items.filter(i => i.checked);
+  $("content").hidden = !activeId;
+  $("empty").textContent = !activeId ? "Lege mit „+ Neue Liste“ deine erste Liste an." : items.length ? "" : "Noch nichts auf der Liste.";
+  $("open").replaceChildren(...items.filter(i => !i.checked).map(row));
+  $("done").replaceChildren(...done.map(row));
+  $("doneHead").hidden = $("clear").hidden = !done.length;
+  $("clear").textContent = `Abgehakte löschen (${done.length})`;
+}
+
+function resetForm() {
+  editId = null;
+  $("form").reset();
+  $("add").textContent = "Hinzufügen";
+}
+
+function edit(item) {
+  editId = item.id;
+  $("name").value = item.name;
+  $("amount").value = item.amount ? String(item.amount).replace(".", ",") : "";
+  $("unit").value = item.unit;
+  $("add").textContent = "Speichern";
+  $("name").focus();
+}
+
+$("form").onsubmit = event => {
+  event.preventDefault();
+  const name = $("name").value.trim();
+  if (!name) return;
+  const amount = parseFloat($("amount").value.replace(",", ".")) || null;
+  const data = { name, amount, unit: $("unit").value };
+  if (editId) updateDoc(doc(itemsRef(), editId), data).catch(onError);
+  else addDoc(itemsRef(), { ...data, checked: false, createdAt: Date.now() }).catch(onError);
+  resetForm();
+  $("name").focus();
+};
+
+$("clear").onclick = () => {
+  const batch = writeBatch(db);
+  items.filter(i => i.checked).forEach(i => batch.delete(doc(itemsRef(), i.id)));
+  batch.commit().catch(onError);
+};
+
+$("delList").onclick = () => {
+  const list = lists.find(l => l.id === activeId);
+  if (!confirm(`Liste „${list.name}“ mit allen Artikeln löschen?`)) return;
+  const batch = writeBatch(db);
+  items.forEach(i => batch.delete(doc(itemsRef(), i.id)));
+  batch.delete(doc(listsRef(), activeId));
+  batch.commit().catch(onError);
+};
+
+$("dlg").onclose = () => {
+  const name = $("listName").value.trim();
+  if ($("dlg").returnValue === "ok" && name) {
+    const ref = doc(listsRef());
+    setDoc(ref, { name, createdAt: Date.now() }).catch(onError);
+    select(ref.id);
+  }
+  $("listName").value = "";
+  $("dlg").returnValue = "";
+};
+
+const showNetwork = () => $("status").textContent = navigator.onLine ? "Wird mit allen geteilt" : "Offline, Änderungen werden später übertragen";
+addEventListener("online", showNetwork);
+addEventListener("offline", showNetwork);
+showNetwork();
+
+$("gate").onsubmit = event => { event.preventDefault(); start($("code").value.trim()); };
+const saved = decodeURIComponent(location.hash.slice(1)) || localStorage.getItem("code");
+if (saved) start(saved); else $("gate").hidden = false;
+</script>
+</body>
+</html>
