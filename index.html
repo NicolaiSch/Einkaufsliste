@@ -60,11 +60,20 @@ dialog .row{flex-direction:row-reverse}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));width:min(92vw,480px);display:flex;align-items:center;gap:10px;background:var(--ink);color:var(--bg);padding:6px 6px 6px 16px;border-radius:12px}
 #toast span{flex:1}
 #toast button{background:transparent;color:inherit}
+h1 small{display:inline;margin-left:8px;color:inherit;opacity:.75;font-weight:400}
+textarea{width:100%;margin-top:10px;padding:8px 12px;font:inherit;color:var(--ink);background:var(--sheet);border:1px solid var(--line);border-radius:10px}
+.file{display:block;margin:10px 0 4px;padding:12px;border:2px dashed var(--green);border-radius:10px;text-align:center;font-weight:600;cursor:pointer}
+#recipe input[type=number]{width:72px;margin:0}
+#recipe input[type=checkbox]{width:auto;margin:0 8px 0 0}
+#recipe select{width:100%;margin:10px 0}
+#recipe .line button{width:44px}
+#preview li{padding:5px 0}
 </style>
+<script defer src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
 </head>
 <body>
 <header>
-  <h1>Einkaufsliste</h1>
+  <h1>Einkaufsliste<small>v1.0.0</small></h1>
   <div id="status" role="status"></div>
   <label id="awakeBox" hidden><input type="checkbox" id="awake">Bildschirm anlassen</label>
   <nav id="tabs"></nav>
@@ -85,6 +94,7 @@ dialog .row{flex-direction:row-reverse}
       <input id="note" placeholder="Notiz (optional)" aria-label="Notiz" maxlength="80">
       <button id="add" class="primary">Hinzufügen</button>
     </form>
+    <div class="row"><button id="recipeBtn">📷 Rezept hinzufügen</button></div>
     <div id="chips"></div>
     <div id="open"></div>
     <section id="cart" hidden>
@@ -104,10 +114,23 @@ dialog .row{flex-direction:row-reverse}
   </form>
 </dialog>
 <dialog id="panel"></dialog>
+<dialog id="recipe">
+  <h3>Rezept hinzufügen</h3>
+  <label class="file">📷 Rezept fotografieren<input id="photo" type="file" accept="image/*" hidden></label>
+  <small id="ocr">Am besten nur die Zutatenliste aufnehmen, gerade und gut beleuchtet.</small>
+  <input id="recipeName" placeholder="Name des Rezepts" aria-label="Name des Rezepts" maxlength="40">
+  <textarea id="recipeText" rows="6" aria-label="Zutaten" placeholder="Eine Zutat pro Zeile, z. B. 500 g Spaghetti"></textarea>
+  <div class="line"><span>Rezept ist für</span><input id="base" type="number" min="1" aria-label="Personen laut Rezept">Personen</div>
+  <div class="line"><span>Ich koche für</span><button id="less" aria-label="Weniger Personen">−</button><b id="persons"></b><button id="more" aria-label="Mehr Personen">+</button>Personen</div>
+  <ul id="preview"></ul>
+  <select id="target" aria-label="Zielliste"></select>
+  <label><input id="asTemplate" type="checkbox">Als Vorlage speichern</label>
+  <div class="row"><button id="recipeAdd" class="primary">Zur Liste hinzufügen</button><button id="recipeClose">Abbrechen</button></div>
+</dialog>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, addDoc, setDoc, updateDoc, onSnapshot, query, orderBy, limit, increment, writeBatch } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, addDoc, setDoc, updateDoc, onSnapshot, query, orderBy, limit, increment, writeBatch, getDocs } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyD0XDRS9rUVXx3f_kRHfK20vWdXb7MhiqY",
@@ -135,9 +158,9 @@ const GUESS = [
   ["Kühlregal", /milch|käse|parmesan|joghurt|quark|butter|sahne|eier|margarine|mozzarella|tofu|hefe|pudding/],
   ["Obst & Gemüse", /apfel|äpfel|banane|birne|tomate|gurke|salat|kartoffel|zwiebel|möhre|karotte|paprika|zitrone|orange|traube|beere|melone|knoblauch|zucchini|pilz|champignon|brokkoli|spinat|avocado|obst|gemüse|kräuter/]
 ];
-const UNIT = { g: "g", gramm: "g", kg: "kg", kilo: "kg", ml: "ml", l: "l", liter: "l", x: "Stk.", stk: "Stk.", "stück": "Stk.", pck: "Pck.", pkg: "Pck.", packung: "Pck.", packungen: "Pck." };
+const UNIT = { el: "EL", tl: "TL", prise: "Prise", prisen: "Prise", dose: "Dose", dosen: "Dose", bund: "Bund", "päckchen": "Pck.", g: "g", gramm: "g", kg: "kg", kilo: "kg", ml: "ml", l: "l", liter: "l", x: "Stk.", stk: "Stk.", "stück": "Stk.", pck: "Pck.", pkg: "Pck.", packung: "Pck.", packungen: "Pck." };
 const SAMPLE = {
-  name: "Spaghetti Bolognese",
+  name: "Spaghetti Bolognese", servings: 4,
   items: [["Spaghetti", 500, "g"], ["Hackfleisch", 500, "g"], ["Zwiebeln", 2, "Stk."], ["Möhren", 2, "Stk."], ["Passierte Tomaten", 2, "Pck."], ["Parmesan", 1, "Pck."]].map(([name, amount, unit]) => ({ name, amount, unit, note: "" }))
 };
 
@@ -266,7 +289,7 @@ function edit(item) {
 
 // Schnelleingabe: "500 g Hackfleisch" oder "Hackfleisch 500 g"
 function parse(text) {
-  const units = "(kg|kilo|gramm|g|ml|liter|l|x|stk|stück|pck|pkg|packungen|packung)";
+  const units = "(kg|kilo|gramm|g|ml|liter|l|x|stk|stück|pck|pkg|packungen|packung|päckchen|dosen|dose|bund|el|tl|prisen|prise)";
   let m = text.match(new RegExp(`^(\\d+(?:[.,]\\d+)?)(?:\\s*${units}\\.?)?\\s+(.+)$`, "i"));
   if (m) return { name: m[3], amount: num(m[1]), unit: UNIT[m[2]?.toLowerCase()] || "Stk." };
   m = text.match(new RegExp(`^(.+?)\\s+(\\d+(?:[.,]\\d+)?)\\s*${units}\\.?$`, "i"));
@@ -337,6 +360,7 @@ function showTemplates() {
       el("span", { textContent: `${t.name} (${t.items.length} Artikel)` }),
       btn("Hinzufügen", () => {
         $("panel").close();
+        if (t.servings) return openRecipe(t);
         t.items
           .filter(i => !items.some(x => !x.checked && norm(x.name) === norm(i.name)))
           .forEach(i => addItem({ ...i, category: i.category || guess(i.name) }));
@@ -353,7 +377,7 @@ function showTemplates() {
   ]);
 }
 
-$("unit").append(...["Stk.", "g", "kg", "ml", "l", "Pck."].map(u => new Option(u)));
+$("unit").append(...["Stk.", "g", "kg", "ml", "l", "Pck.", "Dose", "Bund", "EL", "TL", "Prise"].map(u => new Option(u)));
 $("cat").append(new Option("Kategorie: auto", ""), ...CATS.map(c => new Option(c)));
 
 $("form").onsubmit = event => {
@@ -408,6 +432,124 @@ $("orderBtn").onclick = showOrder;
 $("dlg").onclose = () => {
   const name = $("listName").value.trim();
   if ($("dlg").returnValue === "ok" && name) onName(name);
+};
+
+// Rezept per Foto, die Texterkennung läuft auf dem Gerät
+let persons = 4;
+const asText = i => [i.amount && String(i.amount).replace(".", ","), i.amount && i.unit, i.name].filter(Boolean).join(" ");
+
+function parseLine(line) {
+  return parse(line
+    .replace(/½/g, " 0,5").replace(/¼/g, " 0,25").replace(/¾/g, " 0,75")
+    .replace(/1\/2/g, "0,5").replace(/1\/4/g, "0,25").replace(/3\/4/g, "0,75")
+    .replace(/(\d)\s+0,/, "$1,")
+    .replace(/(\d)\.(\d{3})/g, "$1$2")
+    .replace(/(\d+)\s*[-–]\s*(\d+)/, "$2")
+    .replace(/^[^\p{L}\d]+/u, "")
+    .trim());
+}
+
+const ingredients = () => $("recipeText").value.split("\n")
+  .filter(line => /\p{L}{2}/u.test(line) && !/:\s*$|^\s*(zutaten|zubereitung)\b|personen|portionen/i.test(line))
+  .map(line => {
+    const { name, amount = null, unit = "Stk." } = parseLine(line);
+    return { name: name.slice(0, 80), amount, unit };
+  });
+
+// Stückzahlen aufrunden, Löffel und Prisen in halben Schritten
+function scale(amount, unit, factor) {
+  if (!amount) return null;
+  const value = amount * factor;
+  if (unit === "g" || unit === "ml") return Math.round(value);
+  if (unit === "kg" || unit === "l") return Math.round(value * 100) / 100;
+  const step = ["EL", "TL", "Prise"].includes(unit) ? 2 : 1;
+  return Math.ceil(value * step - 0.01) / step;
+}
+
+function scaled() {
+  const factor = persons / (num($("base").value) || persons);
+  return ingredients().map(i => ({ ...i, amount: scale(i.amount, i.unit, factor), category: guess(i.name), note: "" }));
+}
+
+function preview() {
+  $("persons").textContent = persons;
+  $("preview").replaceChildren(...scaled().map(i => el("li", {}, asText(i))));
+}
+
+function openRecipe(template) {
+  persons = template?.servings || 4;
+  $("base").value = persons;
+  $("recipeName").value = template?.name || "";
+  $("recipeText").value = template ? template.items.map(asText).join("\n") : "";
+  $("asTemplate").checked = false;
+  $("asTemplate").parentElement.hidden = !!template;
+  $("target").replaceChildren(
+    ...lists.map(l => new Option(l.name, l.id, false, l.id === activeId)),
+    new Option("Neue Liste mit dem Rezeptnamen", ""));
+  preview();
+  $("recipe").showModal();
+}
+
+// Gleiche offene Zutaten werden zusammengezählt
+async function addIngredients(listId, content) {
+  const ref = collection(db, "lists", code, "listen", listId, "artikel");
+  const existing = read(await getDocs(ref));
+  content.forEach(data => {
+    const same = existing.find(i => norm(i.name) === norm(data.name) && (i.checked || i.unit === data.unit));
+    if (!same) addDoc(ref, { ...data, checked: false, createdAt: Date.now() });
+    else if (same.checked) updateDoc(doc(ref, same.id), { ...data, checked: false });
+    else updateDoc(doc(ref, same.id), { amount: (same.amount || 0) + (data.amount || 0) || null });
+  });
+  select(listId);
+}
+
+async function shrink(file) {
+  const image = await createImageBitmap(file);
+  const factor = Math.min(1, 2000 / Math.max(image.width, image.height));
+  const canvas = el("canvas", { width: image.width * factor, height: image.height * factor });
+  canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+$("photo").onchange = async () => {
+  const file = $("photo").files[0];
+  if (!file) return;
+  try {
+    $("ocr").textContent = "Texterkennung wird geladen …";
+    const worker = await Tesseract.createWorker("deu", 1, {
+      logger: m => { if (m.status === "recognizing text") $("ocr").textContent = `Text wird erkannt … ${Math.round(m.progress * 100)} %`; }
+    });
+    const { data } = await worker.recognize(await shrink(file));
+    await worker.terminate();
+    const servings = data.text.match(/(\d+)\s*(personen|portionen)/i)?.[1];
+    if (servings) $("base").value = persons = Number(servings);
+    $("recipeText").value = data.text.split("\n").map(l => l.trim()).filter(l => l.length > 1 && l.length < 60).join("\n");
+    $("ocr").textContent = "Bitte prüfe den Text und lösche, was keine Zutat ist.";
+    preview();
+  } catch {
+    $("ocr").textContent = "Das hat nicht geklappt. Du kannst die Zutaten auch eintippen oder einfügen.";
+  }
+  $("photo").value = "";
+};
+
+$("recipeBtn").onclick = () => openRecipe();
+$("recipeClose").onclick = () => $("recipe").close();
+$("base").oninput = $("recipeText").oninput = preview;
+$("less").onclick = () => { persons = Math.max(1, persons - 1); preview(); };
+$("more").onclick = () => { persons++; preview(); };
+$("recipeAdd").onclick = () => {
+  const content = scaled();
+  if (!content.length) return;
+  const name = $("recipeName").value.trim() || "Rezept";
+  if ($("asTemplate").checked) addDoc(col("vorlagen"), { name, servings: num($("base").value) || persons, items: ingredients(), createdAt: Date.now() });
+  let id = $("target").value;
+  if (!id) {
+    const ref = doc(col("listen"));
+    setDoc(ref, { name, createdAt: Date.now() });
+    id = ref.id;
+  }
+  $("recipe").close();
+  addIngredients(id, content).catch(onError);
 };
 
 // Bildschirm anlassen
