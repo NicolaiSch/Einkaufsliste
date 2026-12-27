@@ -68,12 +68,26 @@ textarea{width:100%;margin-top:10px;padding:8px 12px;font:inherit;color:var(--in
 #recipe select{width:100%;margin:10px 0}
 #recipe .line button{width:44px}
 #preview li{padding:5px 0}
+header{position:relative}
+#refresh{position:absolute;right:max(16px,calc(50% - 264px));top:calc(18px + env(safe-area-inset-top));width:46px;padding:0;font-size:1.4rem;background:transparent;color:var(--on);border-color:currentColor;border-radius:99px}
+li label{gap:10px}
+li button.icon{width:32px}
+button.fav{color:var(--red)}
+.tools{flex-wrap:nowrap;gap:6px}
+.tools button{flex:1 1 auto;font-size:13px;padding:6px 4px;white-space:nowrap}
+.chip{display:inline-flex}
+#chips .chip button:first-child{border-radius:99px 0 0 99px}
+#chips .chip button:last-child{border-radius:0 99px 99px 0;border-left:0}
+.chip.on{opacity:.6}
+#preview li{gap:8px;padding:4px 0}
+#preview select{width:45%;margin:0;min-height:38px;font-size:14px}
 </style>
 <script defer src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
 </head>
 <body>
 <header>
-  <h1>Einkaufsliste<small>v1.0.0</small></h1>
+  <h1>Einkaufsliste<small>v1.1.0</small></h1>
+  <button id="refresh" aria-label="Aktualisieren">↻</button>
   <div id="status" role="status"></div>
   <label id="awakeBox" hidden><input type="checkbox" id="awake">Bildschirm anlassen</label>
   <nav id="tabs"></nav>
@@ -95,6 +109,7 @@ textarea{width:100%;margin-top:10px;padding:8px 12px;font:inherit;color:var(--in
       <button id="add" class="primary">Hinzufügen</button>
     </form>
     <div class="row"><button id="recipeBtn">📷 Rezept hinzufügen</button></div>
+    <h2 id="favHead" hidden>Häufig gekauft ♥</h2>
     <div id="chips"></div>
     <div id="open"></div>
     <section id="cart" hidden>
@@ -115,22 +130,22 @@ textarea{width:100%;margin-top:10px;padding:8px 12px;font:inherit;color:var(--in
 </dialog>
 <dialog id="panel"></dialog>
 <dialog id="recipe">
-  <h3>Rezept hinzufügen</h3>
-  <label class="file">📷 Rezept fotografieren<input id="photo" type="file" accept="image/*" hidden></label>
-  <small id="ocr">Am besten nur die Zutatenliste aufnehmen, gerade und gut beleuchtet.</small>
+  <h3 id="recipeTitle"></h3>
+  <label class="file addonly">📷 Foto oder Screenshot wählen<input id="photo" type="file" accept="image/*" hidden></label>
+  <small id="ocr" class="addonly">Am besten nur die Zutatenliste aufnehmen.</small>
   <input id="recipeName" placeholder="Name des Rezepts" aria-label="Name des Rezepts" maxlength="40">
   <textarea id="recipeText" rows="6" aria-label="Zutaten" placeholder="Eine Zutat pro Zeile, z. B. 500 g Spaghetti"></textarea>
-  <div class="line"><span>Rezept ist für</span><input id="base" type="number" min="1" aria-label="Personen laut Rezept">Personen</div>
-  <div class="line"><span>Ich koche für</span><button id="less" aria-label="Weniger Personen">−</button><b id="persons"></b><button id="more" aria-label="Mehr Personen">+</button>Personen</div>
-  <ul id="preview"></ul>
-  <select id="target" aria-label="Zielliste"></select>
-  <label><input id="asTemplate" type="checkbox">Als Vorlage speichern</label>
-  <div class="row"><button id="recipeAdd" class="primary">Zur Liste hinzufügen</button><button id="recipeClose">Abbrechen</button></div>
+  <div class="line" id="baseLine"><span>Rezept ist für</span><input id="base" type="number" min="1" aria-label="Personen laut Rezept">Personen</div>
+  <div class="line addonly"><span>Ich koche für</span><button id="less" aria-label="Weniger Personen">−</button><b id="persons"></b><button id="more" aria-label="Mehr Personen">+</button>Personen</div>
+  <label class="addonly">Alle Zutaten auf<select id="target"></select></label>
+  <ul id="preview" class="addonly"></ul>
+  <label class="addonly"><input id="asTemplate" type="checkbox">Als Vorlage speichern</label>
+  <div class="row"><button id="recipeAdd" class="primary"></button><button id="recipeClose">Abbrechen</button></div>
 </dialog>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, addDoc, setDoc, updateDoc, onSnapshot, query, orderBy, limit, increment, writeBatch, getDocs } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, addDoc, setDoc, updateDoc, onSnapshot, query, orderBy, limit, increment, writeBatch, getDocs, deleteDoc } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyD0XDRS9rUVXx3f_kRHfK20vWdXb7MhiqY",
@@ -172,7 +187,9 @@ const el = (tag, props, ...children) => {
 };
 const btn = (text, onclick, className = "", label = text) => el("button", { type: "button", textContent: text, onclick, className, ariaLabel: label });
 
-let code, lists = [], items = [], templates = [], known = new Map(), order = CATS;
+let code, lists = [], items = [], templates = [], known = new Map(), settings = {}, favorites = new Map();
+// Reihenfolge je Liste (= Laden)
+const orderOf = () => [...new Set([...(activeList()?.order || settings.order || []).filter(c => CATS.includes(c)), ...CATS])];
 let activeId = null, editId = null, loaded = false, stopItems, onName, timer, lock;
 
 const col = name => collection(db, "lists", code, name);
@@ -198,10 +215,8 @@ function start(value) {
   code = value.split("#").pop().replaceAll("/", "").trim();
   localStorage.setItem("code", code);
   $("gate").hidden = true;
-  onSnapshot(doc(db, "lists", code), snap => {
-    order = [...new Set([...(snap.data()?.order || []).filter(c => CATS.includes(c)), ...CATS])];
-    render();
-  }, onError);
+  onSnapshot(doc(db, "lists", code), snap => { settings = snap.data() || {}; render(); }, onError);
+  onSnapshot(col("favoriten"), snap => { favorites = new Map(read(snap).map(f => [f.id, f])); render(); }, onError);
   onSnapshot(query(col("history"), orderBy("count", "desc"), limit(200)), snap => {
     known = new Map(read(snap).map(k => [k.id, k]));
     render();
@@ -212,7 +227,7 @@ function start(value) {
     loaded = true;
     const wanted = activeId || localStorage.getItem("list");
     const next = (lists.find(l => l.id === wanted) || lists[0])?.id || null;
-    if (next !== activeId || !next) select(next); else renderTabs();
+    if (next !== activeId || !next) select(next); else { renderTabs(); render(); }
   }, onError);
 }
 
@@ -243,12 +258,32 @@ const pair = item => [doc(itemsRef(), item.id), strip(item)];
 function row(item) {
   const ref = doc(itemsRef(), item.id);
   const box = el("input", { type: "checkbox", checked: item.checked, onchange: () => updateDoc(ref, { checked: box.checked }) });
+  const detail = [item.amount && `${item.amount.toLocaleString("de-DE")} ${item.unit}`, item.note].filter(Boolean).join(" · ");
+  const fav = favorites.has(key(item.name));
   return el("li", { className: item.checked ? "done" : "" },
-    el("label", {}, box,
-      el("span", { className: "name" }, item.name, el("small", { textContent: item.note || "" })),
-      el("span", { className: "qty", textContent: item.amount ? `${item.amount.toLocaleString("de-DE")} ${item.unit}` : "" })),
+    el("label", {}, box, el("span", { className: "name" }, item.name, el("small", { textContent: detail }))),
+    btn(fav ? "♥" : "♡", () => toggleFav(item), fav ? "icon fav" : "icon", "Favorit"),
+    btn("⇄", () => showMove(item), "icon", "In andere Liste verschieben"),
     btn("✎", () => edit(item), "icon", "Bearbeiten"),
     btn("✕", () => remove([pair(item)], `„${item.name}“ gelöscht.`), "icon", "Löschen"));
+}
+
+function toggleFav({ name, amount = null, unit = "Stk.", category = "", note = "" }) {
+  const ref = doc(col("favoriten"), key(name));
+  if (favorites.has(key(name))) deleteDoc(ref);
+  else setDoc(ref, { name, amount, unit, category: category || guess(name), note });
+}
+
+function showMove(item) {
+  const others = lists.filter(l => l.id !== activeId);
+  const from = doc(itemsRef(), item.id), data = strip(item);
+  openPanel(`„${item.name}“ verschieben`, others.length ? others.map(l => btn("Nach " + l.name, () => {
+    $("panel").close();
+    const to = doc(db, "lists", code, "listen", l.id, "artikel", item.id);
+    const shift = (a, b) => { const batch = writeBatch(db); batch.set(b, data); batch.delete(a); batch.commit().catch(onError); };
+    shift(from, to);
+    toast(`Nach „${l.name}“ verschoben.`, "Rückgängig", () => shift(to, from));
+  })) : [el("p", { textContent: "Lege zuerst eine zweite Liste an." })]);
 }
 
 function render() {
@@ -256,18 +291,21 @@ function render() {
   const open = items.filter(i => !i.checked), done = items.filter(i => i.checked);
   $("content").hidden = !activeId;
   $("empty").textContent = !loaded ? "Lädt …" : !activeId ? "Lege mit „+ Neue Liste“ deine erste Liste an." : items.length ? "" : "Noch nichts auf der Liste.";
-  $("open").replaceChildren(...order.flatMap(cat => {
+  $("open").replaceChildren(...orderOf().flatMap(cat => {
     const group = open.filter(i => (i.category || guess(i.name)) === cat);
     return group.length ? [el("h2", { textContent: cat }), el("ul", {}, ...(activeId ? group.map(row) : []))] : [];
   }));
   $("done").replaceChildren(...(activeId ? done.map(row) : []));
   $("cart").hidden = !done.length;
   $("clear").textContent = `Abgehakte löschen (${done.length})`;
-  // Schnellknöpfe: ab dem zweiten Eintragen
-  $("chips").replaceChildren(...[...known.values()]
-    .filter(k => k.count >= 2 && !open.some(i => norm(i.name) === norm(k.name)))
-    .slice(0, 8)
-    .map(({ id, count, ...data }) => btn("+ " + data.name, () => addItem(data))));
+  $("favHead").hidden = !activeId || !favorites.size;
+  const favs = activeId ? [...favorites.values()].sort((a, b) => a.name.localeCompare(b.name, "de")) : [];
+  $("chips").replaceChildren(...favs.map(({ id, ...data }) => {
+    const on = open.some(i => norm(i.name) === norm(data.name));
+    return el("span", { className: on ? "chip on" : "chip" },
+      btn(`${on ? "✓" : "+"} ${data.name}`, () => addItem(data)),
+      btn("♥", () => toggleFav(data), "fav", `${data.name} aus Favoriten entfernen`));
+  }));
 }
 
 function resetForm() {
@@ -338,26 +376,26 @@ function openPanel(title, nodes) {
 }
 
 function showOrder() {
-  openPanel("Reihenfolge in deinem Supermarkt", order.map((cat, i) => el("div", { className: "line" },
+  openPanel(`Reihenfolge in „${activeList().name}“`, orderOf().map((cat, i) => el("div", { className: "line" },
     el("span", { textContent: cat }),
     btn("↑", () => move(i, -1), "icon", "Nach oben"),
     btn("↓", () => move(i, 1), "icon", "Nach unten"))));
 }
 
 function move(i, step) {
-  const next = [...order], j = i + step;
+  const next = orderOf(), j = i + step;
   if (j < 0 || j >= next.length) return;
   [next[i], next[j]] = [next[j], next[i]];
-  order = next;
-  setDoc(doc(db, "lists", code), { order }, { merge: true });
+  activeList().order = next;
+  updateDoc(doc(col("listen"), activeId), { order: next });
   render();
   showOrder();
 }
 
 function showTemplates() {
   openPanel("Vorlagen", [
-    ...[SAMPLE, ...templates].map(t => el("div", { className: "line" },
-      el("span", { textContent: `${t.name} (${t.items.length} Artikel)` }),
+    ...[...(settings.hideSample ? [] : [SAMPLE]), ...templates].map(t => el("div", { className: "line" },
+      el("span", { textContent: `${t.name} (${t.items.length})` }),
       btn("Hinzufügen", () => {
         $("panel").close();
         if (t.servings) return openRecipe(t);
@@ -365,16 +403,21 @@ function showTemplates() {
           .filter(i => !items.some(x => !x.checked && norm(x.name) === norm(i.name)))
           .forEach(i => addItem({ ...i, category: i.category || guess(i.name) }));
       }),
-      t.id ? btn("✕", () => {
-        $("panel").close();
-        remove([[doc(col("vorlagen"), t.id), strip(t)]], `Vorlage „${t.name}“ gelöscht.`);
-      }, "icon", "Vorlage löschen") : "")),
+      btn("✎", () => { $("panel").close(); openRecipe(t, true); }, "icon", "Vorlage anpassen"),
+      btn("✕", () => { $("panel").close(); deleteTemplate(t); }, "icon", "Vorlage löschen"))),
     btn("Diese Liste als Vorlage speichern", () => {
       $("panel").close();
       const content = items.map(i => ({ name: i.name, amount: i.amount ?? null, unit: i.unit, category: i.category || guess(i.name), note: i.note || "" }));
       ask("Vorlage speichern", activeList().name, name => addDoc(col("vorlagen"), { name, items: content, createdAt: Date.now() }));
     })
   ]);
+}
+
+function deleteTemplate(t) {
+  if (t !== SAMPLE) return remove([[doc(col("vorlagen"), t.id), strip(t)]], `Vorlage „${t.name}“ gelöscht.`);
+  const hide = hideSample => setDoc(doc(db, "lists", code), { hideSample }, { merge: true });
+  hide(true);
+  toast(`Vorlage „${t.name}“ gelöscht.`, "Rückgängig", () => hide(false));
 }
 
 $("unit").append(...["Stk.", "g", "kg", "ml", "l", "Pck.", "Dose", "Bund", "EL", "TL", "Prise"].map(u => new Option(u)));
@@ -435,7 +478,8 @@ $("dlg").onclose = () => {
 };
 
 // Rezept per Foto, die Texterkennung läuft auf dem Gerät
-let persons = 4;
+let persons = 4, editing = null;
+const picks = new Map(); // abweichende Zielliste je Zutat
 const asText = i => [i.amount && String(i.amount).replace(".", ","), i.amount && i.unit, i.name].filter(Boolean).join(" ");
 
 function parseLine(line) {
@@ -449,8 +493,20 @@ function parseLine(line) {
     .trim());
 }
 
+// Nur Einkaufsartikel: Anleitungen, Zeiten, Nährwerte und Überschriften aussortieren
+const STOP = /zubereit|anleitung|zutaten|rezept|personen|portionen|minute|stunde|\bmin\b|\bstd\b|°|\bgrad\b|\bofen\b|backofen|kcal|kalorien|nährwert|kohlenhydrate|schwierigkeit|www\.|http|\b(schneiden|kochen|braten|backen|erhitzen|rühren|geben|lassen|servieren)\b/i;
+const plausible = line => /\p{L}{2}/u.test(line) && !STOP.test(line) && !/:\s*$|^\s*(für\s|\d+\.\s)/i.test(line) && line.trim().split(/\s+/).length <= 7;
+
+function onlyItems(lines) {
+  const isItem = l => plausible(l) && (/^[\d½¼¾]/.test(l) || /\d\s*(g|kg|ml|l|el|tl|stk|pck)\b/i.test(l) || (l.split(/\s+/).length <= 4 && guess(l) !== "Sonstiges"));
+  const rest = lines.slice(lines.findIndex(l => /zutaten/i.test(l)) + 1);
+  const end = rest.findIndex(l => /zubereitung|anleitung|so geht|nährwert/i.test(l));
+  const found = (end > 0 ? rest.slice(0, end) : rest).filter(isItem);
+  return found.length ? found : lines.filter(isItem);
+}
+
 const ingredients = () => $("recipeText").value.split("\n")
-  .filter(line => /\p{L}{2}/u.test(line) && !/:\s*$|^\s*(zutaten|zubereitung)\b|personen|portionen/i.test(line))
+  .filter(plausible)
   .map(line => {
     const { name, amount = null, unit = "Stk." } = parseLine(line);
     return { name: name.slice(0, 80), amount, unit };
@@ -471,21 +527,37 @@ function scaled() {
   return ingredients().map(i => ({ ...i, amount: scale(i.amount, i.unit, factor), category: guess(i.name), note: "" }));
 }
 
-function preview() {
-  $("persons").textContent = persons;
-  $("preview").replaceChildren(...scaled().map(i => el("li", {}, asText(i))));
+function listSelect(value, onchange) {
+  const node = el("select", { onchange, ariaLabel: "Liste" },
+    ...lists.map(l => new Option(l.name, l.id)), new Option("Neue Liste", ""), new Option("Nicht hinzufügen", "-"));
+  node.value = value;
+  return node;
 }
 
-function openRecipe(template) {
+function preview() {
+  $("persons").textContent = persons;
+  $("preview").replaceChildren(...scaled().map(i => {
+    const id = norm(i.name);
+    return el("li", {}, el("span", { className: "name", textContent: asText(i) }),
+      listSelect(picks.get(id) ?? $("target").value, e => picks.set(id, e.target.value)));
+  }));
+}
+
+function openRecipe(template, change) {
+  editing = change ? template : null;
+  picks.clear();
   persons = template?.servings || 4;
   $("base").value = persons;
   $("recipeName").value = template?.name || "";
   $("recipeText").value = template ? template.items.map(asText).join("\n") : "";
   $("asTemplate").checked = false;
-  $("asTemplate").parentElement.hidden = !!template;
-  $("target").replaceChildren(
-    ...lists.map(l => new Option(l.name, l.id, false, l.id === activeId)),
-    new Option("Neue Liste mit dem Rezeptnamen", ""));
+  $("recipe").querySelectorAll(".addonly").forEach(node => node.hidden = !!editing);
+  if (template && !editing) $("asTemplate").parentElement.hidden = true;
+  $("baseLine").hidden = !!editing && !template.servings;
+  $("recipeTitle").textContent = editing ? "Vorlage anpassen" : "Rezept hinzufügen";
+  $("recipeAdd").textContent = editing ? "Speichern" : "Hinzufügen";
+  $("target").replaceChildren(...lists.map(l => new Option(l.name, l.id)), new Option("Neue Liste", ""));
+  $("target").value = activeId || "";
   preview();
   $("recipe").showModal();
 }
@@ -500,7 +572,6 @@ async function addIngredients(listId, content) {
     else if (same.checked) updateDoc(doc(ref, same.id), { ...data, checked: false });
     else updateDoc(doc(ref, same.id), { amount: (same.amount || 0) + (data.amount || 0) || null });
   });
-  select(listId);
 }
 
 async function shrink(file) {
@@ -523,8 +594,11 @@ $("photo").onchange = async () => {
     await worker.terminate();
     const servings = data.text.match(/(\d+)\s*(personen|portionen)/i)?.[1];
     if (servings) $("base").value = persons = Number(servings);
-    $("recipeText").value = data.text.split("\n").map(l => l.trim()).filter(l => l.length > 1 && l.length < 60).join("\n");
-    $("ocr").textContent = "Bitte prüfe den Text und lösche, was keine Zutat ist.";
+    const lines = (data.lines || data.text.split("\n").map(text => ({ text, confidence: 100 })))
+      .filter(l => l.confidence > 40)
+      .map(l => l.text.trim().replace(/^[^\p{L}\d½¼¾]+/u, "").replace(/^[A-Za-z©®]\s+(?=[\d½¼¾])/, ""));
+    $("recipeText").value = onlyItems(lines).join("\n");
+    $("ocr").textContent = "Nur erkannte Zutaten übernommen, bitte kurz prüfen.";
     preview();
   } catch {
     $("ocr").textContent = "Das hat nicht geklappt. Du kannst die Zutaten auch eintippen oder einfügen.";
@@ -538,19 +612,36 @@ $("base").oninput = $("recipeText").oninput = preview;
 $("less").onclick = () => { persons = Math.max(1, persons - 1); preview(); };
 $("more").onclick = () => { persons++; preview(); };
 $("recipeAdd").onclick = () => {
-  const content = scaled();
-  if (!content.length) return;
   const name = $("recipeName").value.trim() || "Rezept";
-  if ($("asTemplate").checked) addDoc(col("vorlagen"), { name, servings: num($("base").value) || persons, items: ingredients(), createdAt: Date.now() });
-  let id = $("target").value;
-  if (!id) {
+  const base = num($("base").value) || persons;
+  if (editing) {
+    const old = new Map(editing.items.map(i => [norm(i.name), i]));
+    const data = { name, items: ingredients().map(i => ({ ...old.get(norm(i.name)), ...i })), ...(editing.servings && { servings: base }) };
+    if (editing === SAMPLE) {
+      addDoc(col("vorlagen"), { ...data, createdAt: Date.now() });
+      setDoc(doc(db, "lists", code), { hideSample: true }, { merge: true });
+    } else updateDoc(doc(col("vorlagen"), editing.id), data);
+    return $("recipe").close();
+  }
+  const groups = new Map();
+  scaled().forEach(i => {
+    const target = picks.get(norm(i.name)) ?? $("target").value;
+    if (target !== "-") groups.set(target, [...(groups.get(target) || []), i]);
+  });
+  if (!groups.size) return;
+  if ($("asTemplate").checked) addDoc(col("vorlagen"), { name, servings: base, items: ingredients(), createdAt: Date.now() });
+  if (groups.has("")) {
     const ref = doc(col("listen"));
     setDoc(ref, { name, createdAt: Date.now() });
-    id = ref.id;
+    groups.set(ref.id, groups.get(""));
+    groups.delete("");
   }
   $("recipe").close();
-  addIngredients(id, content).catch(onError);
+  groups.forEach((content, id) => addIngredients(id, content).catch(onError));
+  select([...groups.keys()][0]);
 };
+$("target").onchange = () => { picks.clear(); preview(); };
+$("refresh").onclick = () => location.replace(location.pathname + "?t=" + Date.now() + location.hash);
 
 // Bildschirm anlassen
 async function keepAwake() {
