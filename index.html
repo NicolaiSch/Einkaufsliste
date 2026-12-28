@@ -86,7 +86,7 @@ button.fav{color:var(--red)}
 </head>
 <body>
 <header>
-  <h1>Einkaufsliste<small>v1.1.0</small></h1>
+  <h1>Einkaufsliste<small>v1.2.0</small></h1>
   <button id="refresh" aria-label="Aktualisieren">↻</button>
   <div id="status" role="status"></div>
   <label id="awakeBox" hidden><input type="checkbox" id="awake">Bildschirm anlassen</label>
@@ -135,7 +135,7 @@ button.fav{color:var(--red)}
   <small id="ocr" class="addonly">Am besten nur die Zutatenliste aufnehmen.</small>
   <input id="recipeName" placeholder="Name des Rezepts" aria-label="Name des Rezepts" maxlength="40">
   <textarea id="recipeText" rows="6" aria-label="Zutaten" placeholder="Eine Zutat pro Zeile, z. B. 500 g Spaghetti"></textarea>
-  <div class="line" id="baseLine"><span>Rezept ist für</span><input id="base" type="number" min="1" aria-label="Personen laut Rezept">Personen</div>
+  <div class="line" id="baseLine"><span>Rezept ist für</span><input id="base" type="number" min="1" placeholder="optional" aria-label="Personen laut Rezept">Personen</div>
   <div class="line addonly"><span>Ich koche für</span><button id="less" aria-label="Weniger Personen">−</button><b id="persons"></b><button id="more" aria-label="Mehr Personen">+</button>Personen</div>
   <label class="addonly">Alle Zutaten auf<select id="target"></select></label>
   <ul id="preview" class="addonly"></ul>
@@ -190,7 +190,8 @@ const btn = (text, onclick, className = "", label = text) => el("button", { type
 let code, lists = [], items = [], templates = [], known = new Map(), settings = {}, favorites = new Map();
 // Reihenfolge je Liste (= Laden)
 const orderOf = () => [...new Set([...(activeList()?.order || settings.order || []).filter(c => CATS.includes(c)), ...CATS])];
-let activeId = null, editId = null, loaded = false, stopItems, onName, timer, lock;
+let activeId = null, editId = null, loaded = false, stopItems, stopFavs, onName, timer, lock;
+const favRef = () => collection(db, "lists", code, "listen", activeId, "favoriten");
 
 const col = name => collection(db, "lists", code, name);
 const itemsRef = () => collection(db, "lists", code, "listen", activeId, "artikel");
@@ -216,7 +217,6 @@ function start(value) {
   localStorage.setItem("code", code);
   $("gate").hidden = true;
   onSnapshot(doc(db, "lists", code), snap => { settings = snap.data() || {}; render(); }, onError);
-  onSnapshot(col("favoriten"), snap => { favorites = new Map(read(snap).map(f => [f.id, f])); render(); }, onError);
   onSnapshot(query(col("history"), orderBy("count", "desc"), limit(200)), snap => {
     known = new Map(read(snap).map(k => [k.id, k]));
     render();
@@ -233,13 +233,16 @@ function start(value) {
 
 function select(id) {
   stopItems?.();
+  stopFavs?.();
   activeId = id;
   items = [];
+  favorites = new Map();
   if (id) localStorage.setItem("list", id);
   resetForm();
   renderTabs();
   render();
   if (id) stopItems = onSnapshot(byAge(itemsRef()), snap => { items = read(snap); render(); }, onError);
+  if (id) stopFavs = onSnapshot(favRef(), snap => { favorites = new Map(read(snap).map(f => [f.id, f])); render(); }, onError);
 }
 
 function renderTabs() {
@@ -269,7 +272,7 @@ function row(item) {
 }
 
 function toggleFav({ name, amount = null, unit = "Stk.", category = "", note = "" }) {
-  const ref = doc(col("favoriten"), key(name));
+  const ref = doc(favRef(), key(name));
   if (favorites.has(key(name))) deleteDoc(ref);
   else setDoc(ref, { name, amount, unit, category: category || guess(name), note });
 }
@@ -370,8 +373,8 @@ function ask(title, value, done) {
   $("dlg").showModal();
 }
 
-function openPanel(title, nodes) {
-  $("panel").replaceChildren(el("h3", { textContent: title }), ...nodes, btn("Fertig", () => $("panel").close(), "primary"));
+function openPanel(title, nodes, close = "Fertig") {
+  $("panel").replaceChildren(el("h3", { textContent: title }), ...nodes, btn(close, () => $("panel").close(), close === "Fertig" ? "primary" : ""));
   if (!$("panel").open) $("panel").showModal();
 }
 
@@ -405,12 +408,23 @@ function showTemplates() {
       }),
       btn("✎", () => { $("panel").close(); openRecipe(t, true); }, "icon", "Vorlage anpassen"),
       btn("✕", () => { $("panel").close(); deleteTemplate(t); }, "icon", "Vorlage löschen"))),
-    btn("Diese Liste als Vorlage speichern", () => {
-      $("panel").close();
-      const content = items.map(i => ({ name: i.name, amount: i.amount ?? null, unit: i.unit, category: i.category || guess(i.name), note: i.note || "" }));
-      ask("Vorlage speichern", activeList().name, name => addDoc(col("vorlagen"), { name, items: content, createdAt: Date.now() }));
-    })
+    btn("+ Neue Vorlage", newTemplate)
   ]);
+}
+
+// Neue Vorlage: aus einer Liste übernehmen oder selbst eintippen
+function newTemplate() {
+  openPanel("Neue Vorlage", [
+    btn("Aus bestehender Liste", () => openPanel("Welche Liste?", lists.map(l => btn(l.name, () => fromList(l))), "Abbrechen")),
+    btn("Manuell eingeben", () => { $("panel").close(); openRecipe({ items: [] }, true); })
+  ], "Abbrechen");
+}
+
+async function fromList(list) {
+  $("panel").close();
+  const snap = await getDocs(byAge(collection(db, "lists", code, "listen", list.id, "artikel")));
+  const content = read(snap).map(i => ({ name: i.name, amount: i.amount ?? null, unit: i.unit, category: i.category || guess(i.name), note: i.note || "" }));
+  openRecipe({ name: list.name, items: content }, true);
 }
 
 function deleteTemplate(t) {
@@ -506,7 +520,7 @@ function onlyItems(lines) {
 }
 
 const ingredients = () => $("recipeText").value.split("\n")
-  .filter(plausible)
+  .filter(editing ? line => line.trim() : plausible)
   .map(line => {
     const { name, amount = null, unit = "Stk." } = parseLine(line);
     return { name: name.slice(0, 80), amount, unit };
@@ -547,14 +561,13 @@ function openRecipe(template, change) {
   editing = change ? template : null;
   picks.clear();
   persons = template?.servings || 4;
-  $("base").value = persons;
+  $("base").value = editing ? template.servings || "" : persons;
   $("recipeName").value = template?.name || "";
   $("recipeText").value = template ? template.items.map(asText).join("\n") : "";
   $("asTemplate").checked = false;
   $("recipe").querySelectorAll(".addonly").forEach(node => node.hidden = !!editing);
   if (template && !editing) $("asTemplate").parentElement.hidden = true;
-  $("baseLine").hidden = !!editing && !template.servings;
-  $("recipeTitle").textContent = editing ? "Vorlage anpassen" : "Rezept hinzufügen";
+  $("recipeTitle").textContent = editing ? (template.id ? "Vorlage anpassen" : "Neue Vorlage") : "Rezept hinzufügen";
   $("recipeAdd").textContent = editing ? "Speichern" : "Hinzufügen";
   $("target").replaceChildren(...lists.map(l => new Option(l.name, l.id)), new Option("Neue Liste", ""));
   $("target").value = activeId || "";
@@ -616,11 +629,12 @@ $("recipeAdd").onclick = () => {
   const base = num($("base").value) || persons;
   if (editing) {
     const old = new Map(editing.items.map(i => [norm(i.name), i]));
-    const data = { name, items: ingredients().map(i => ({ ...old.get(norm(i.name)), ...i })), ...(editing.servings && { servings: base }) };
-    if (editing === SAMPLE) {
-      addDoc(col("vorlagen"), { ...data, createdAt: Date.now() });
-      setDoc(doc(db, "lists", code), { hideSample: true }, { merge: true });
-    } else updateDoc(doc(col("vorlagen"), editing.id), data);
+    const servings = num($("base").value);
+    const data = { name, items: ingredients().map(i => ({ ...old.get(norm(i.name)), ...i })), ...(servings && { servings }), createdAt: editing.createdAt || Date.now() };
+    if (!data.items.length) return alert("Bitte gib mindestens eine Zutat ein.");
+    if (editing.id) setDoc(doc(col("vorlagen"), editing.id), data);
+    else addDoc(col("vorlagen"), data);
+    if (editing === SAMPLE) setDoc(doc(db, "lists", code), { hideSample: true }, { merge: true });
     return $("recipe").close();
   }
   const groups = new Map();
