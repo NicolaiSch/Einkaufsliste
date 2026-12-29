@@ -8,9 +8,23 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Einkaufsliste">
+<script>
+// Hell/Dunkel vor dem ersten Zeichnen setzen, damit nichts aufblitzt
+(() => {
+  const system = matchMedia("(prefers-color-scheme: dark)");
+  window.applyTheme = () => {
+    let choice;
+    try { choice = localStorage.getItem("theme"); } catch {}
+    document.documentElement.dataset.theme = choice || (system.matches ? "dark" : "light");
+  };
+  applyTheme();
+  system.addEventListener("change", applyTheme);
+})();
+</script>
 <style>
 :root{--bg:#f2f2f7;--card:#fff;--fill:#e4e4ea;--ink:#000;--muted:#66666b;--line:#d5d5da;--tint:#1f7a36;--on:#fff;--red:#d70015;--toast:#1c1c1ee6;color-scheme:light}
-@media (prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--fill:#39393d;--ink:#fff;--muted:#a1a1a8;--line:#38383a;--tint:#30d158;--on:#000;--red:#ff6961;--toast:#3a3a3ce6;color-scheme:dark}dialog{--bg:#1c1c1e;--card:#2c2c2e;--fill:#48484a;--line:#48484a}}
+:root[data-theme=dark]{--bg:#000;--card:#1c1c1e;--fill:#39393d;--ink:#fff;--muted:#a1a1a8;--line:#38383a;--tint:#30d158;--on:#000;--red:#ff6961;--toast:#3a3a3ce6;color-scheme:dark}
+:root[data-theme=dark] dialog{--bg:#1c1c1e;--card:#2c2c2e;--fill:#48484a;--line:#48484a}
 *{box-sizing:border-box;margin:0;padding:0}
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%;--side:clamp(12px,4.1vw,20px)}
@@ -41,9 +55,10 @@ header,main{max-width:calc(560px + 2*var(--side));margin:auto;padding:0 max(var(
 header{padding-top:calc(16px + env(safe-area-inset-top))}
 .title{display:flex;align-items:center;gap:8px}
 h1{flex:1;font-size:clamp(26px,8.7vw,36px);line-height:1.2;font-weight:700;letter-spacing:-.01em}
-h1 small{display:inline;margin-left:8px;font-size:13px;font-weight:400;letter-spacing:0}
-#refresh{flex:none;width:44px;border-radius:50%;background:var(--fill);display:grid;place-items:center}
-#status{font-size:15px;color:var(--muted)}
+.round{flex:none;width:44px;border-radius:50%;background:var(--fill);display:grid;place-items:center}
+.sub{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px;font-size:15px;color:var(--muted)}
+.sub small{font-size:13px}
+.menu .check{margin-left:auto}
 #tabs{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:14px calc(-1*var(--side)) 0;padding:0 var(--side)}
 #tabs::-webkit-scrollbar{display:none}
 #tabs button{flex:none;padding:0 16px;border-radius:22px;background:var(--fill);color:var(--ink);font-weight:500}
@@ -84,7 +99,7 @@ input.switch:checked::before{transform:translateX(20px)}
 .slide{position:relative;flex:1;min-width:0;display:flex;align-items:center;padding-right:4px;background:var(--card);touch-action:pan-y;transition:transform .2s}
 .swipe .wipe{position:absolute;right:0;top:0;bottom:0;width:96px;color:#fff;font-weight:600;visibility:hidden}
 .swipe.moving .wipe{visibility:visible}
-@media (prefers-color-scheme:dark){.swipe .wipe{color:#000}}
+:root[data-theme=dark] .swipe .wipe{color:#000}
 
 /* Reihenfolge per Ziehen */
 .sort{background:var(--card);transition:transform .18s}
@@ -178,10 +193,11 @@ textarea{display:block;width:100%;padding:12px 16px;resize:vertical}
 <div id="topbar" aria-hidden="true"></div>
 <header>
   <div class="title">
-    <h1>Einkaufsliste<small>v2.2.0</small></h1>
-    <button id="refresh" data-icon="refresh" aria-label="Aktualisieren"></button>
+    <h1>Einkaufsliste</h1>
+    <button id="themeBtn" class="round" aria-label="Darstellung: hell oder dunkel"></button>
+    <button id="refresh" class="round" data-icon="refresh" aria-label="Aktualisieren"></button>
   </div>
-  <div id="status" role="status"></div>
+  <div class="sub"><span id="status" role="status"></span><small>v2.3.0</small></div>
   <nav id="tabs" aria-label="Listen"></nav>
 </header>
 <main>
@@ -236,7 +252,7 @@ textarea{display:block;width:100%;padding:12px 16px;resize:vertical}
 <dialog id="panel" class="sheet"></dialog>
 <dialog id="recipe" class="sheet" aria-labelledby="recipeTitle">
   <div class="head"><button id="recipeClose">Abbrechen</button><h3 id="recipeTitle"></h3><button id="recipeAdd" class="strong"></button></div>
-  <label class="file addonly"><i data-icon="camera"></i>Foto oder Screenshot wählen<input id="photo" type="file" accept="image/*" hidden></label>
+  <label class="file addonly"><i data-icon="camera"></i>Foto, Screenshot, Datei<input id="photo" type="file" accept="image/*,application/pdf,.pdf,.docx,.txt,.md,.html,.htm" multiple hidden></label>
   <small id="ocr" class="addonly" role="status"></small>
   <div class="group">
     <input id="recipeName" placeholder="Name des Rezepts" aria-label="Name des Rezepts" maxlength="40">
@@ -273,15 +289,21 @@ const GUESS = [
   ["Tiefkühl", /tiefkühl|^tk |pizza|pommes|eiscreme|speiseeis|(^|\s)eis$/],
   ["Drogerie", /shampoo|zahn|duschgel|seife|deo|windel|rasier|tampon|taschentüch|sonnencreme/],
   ["Haushalt", /papier|küchenrolle|spülmittel|spülmaschine|waschmittel|müllbeutel|folie|schwamm|reiniger|batterie|filter/],
-  ["Fleisch & Fisch", /fleisch|wurst|schinken|salami|hähnchen|hack|lachs|fisch|steak|schnitzel|braten|pute(n|$|\s)/],
+  ["Fleisch & Fisch", /fleisch|wurst|schinken|salami|hähnchen|hack|lachs|fisch|steak|schnitzel|braten|pute(n|$|\s)|speck|bacon|mett(\s|$|w)|rinder|rinds|schwein|lamm|garnele|shrimp|gulasch|chorizo|filet/],
   ["Süßes & Snacks", /schoko|keks|chips|gummi|bonbon|riegel|nüsse|popcorn/],
   ["Getränke", /(saft|wasser|cola|bier|wein|limo|schorle|sprudel|tee)(\s|$)|kaffee|kölsch/],
-  ["Vorräte", /nudel|spaghetti|(^|[^p])reis|mehl|zucker|salz|öl(\s|$)|essig|soße|sauce|passiert|tomatenmark|dose|müsli|hafer|honig|marmelade|gewürz|pfeffer|linsen|bohnen/],
+  ["Vorräte", /nudel|spaghetti|(^|[^p])reis|mehl|zucker|salz|öl(\s|$)|essig|soße|sauce|passiert|tomatenmark|dose|müsli|hafer|honig|marmelade|gewürz|pfeffer|linsen|bohnen|brühe|fond(\s|$)|backpulver|natron|stärke|vanille|zimt|muskat|curry|oregano|majoran|kümmel|kurkuma|lorbeer|pulver|flocken|senf|ketchup|mayo|couscous|bulgur|quinoa|kichererbse|mais(\s|$)|kokosmilch|mandel|rosine|sesam|grieß|sirup|gelatine|pesto|oliven|kapern|lasagne|penne|fusilli|tortilla/],
   ["Brot & Backwaren", /brot|brötchen|toast|baguette|croissant|kuchen|brezel/],
-  ["Kühlregal", /milch|käse|parmesan|joghurt|quark|butter([^n]|$)|sahne|eier|margarine|mozzarella|tofu|hefe|pudding/],
-  ["Obst & Gemüse", /apfel|äpfel|banane|birne|tomate|gurke|salat|kartoffel|zwiebel|möhre|karotte|paprika|zitrone|orange|traube|beere|melone|knoblauch|zucchini|pilz|champignon|brokkoli|spinat|avocado|kürbis|obst|gemüse|kräuter/]
+  ["Kühlregal", /milch|käse|parmesan|joghurt|quark|butter([^n]|$)|sahne|eier|margarine|mozzarella|tofu|hefe|pudding|schmand|crème|creme (fra|leg|dou)|feta|gouda|emmentaler|mascarpone|ricotta|skyr|(^|\s)ei(\s|$)/],
+  ["Obst & Gemüse", /apfel|äpfel|banane|birne|tomate|gurke|salat|kartoffel|zwiebel|möhre|karotte|paprika|zitrone|orange|traube|beere|melone|knoblauch|zucchini|pilz|champignon|brokkoli|spinat|avocado|kürbis|obst|gemüse|kräuter|lauch|porree|sellerie|ingwer|chili|basilikum|petersilie|koriander|thymian|rosmarin|(^|\s)dill|minze|limette|mango|ananas|kiwi|pfirsich|pflaume|kirsche|rucola|(^|\s|rot|weiß|blumen|grün|rosen|spitz)kohl(\s|$|rabi)|fenchel|aubergine|radieschen|spargel|erbse|schalotte/]
 ];
-const UNIT = { el: "EL", tl: "TL", prise: "Prise", prisen: "Prise", dose: "Dose", dosen: "Dose", bund: "Bund", "päckchen": "Pck.", g: "g", gramm: "g", kg: "kg", kilo: "kg", ml: "ml", l: "l", liter: "l", x: "Stk.", stk: "Stk.", "stück": "Stk.", pck: "Pck.", pkg: "Pck.", packung: "Pck.", packungen: "Pck." };
+const UNIT = Object.fromEntries(Object.entries({
+  "Stk.": "x stk stück stücke", g: "g gr gramm", kg: "kg kilo kilogramm", ml: "ml milliliter", l: "l liter", "Pck.": "pck pkg pk packung packungen päckchen pack beutel tüte",
+  Dose: "dose dosen", Bund: "bund", EL: "el esslöffel", TL: "tl teelöffel", Prise: "prise prisen msp messerspitze", Becher: "becher", Glas: "glas gläser", Tasse: "tasse tassen",
+  Zehe: "zehe zehen", Scheibe: "scheibe scheiben", "Würfel": "würfel", Stange: "stange stangen", Zweig: "zweig zweige", Kugel: "kugel kugeln", Flasche: "flasche flaschen", cl: "cl", dl: "dl"
+}).flatMap(([unit, words]) => words.split(" ").map(word => [word, unit])));
+const UNITS = `(${Object.keys(UNIT).sort((a, b) => b.length - a.length).join("|")})`;
+const SIZE = "(?:(?:gestr\\.?|geh\\.?|gehäufte?r?|gestrichene?r?|große?r?s?|kleine?r?s?)\\s+)?";
 const SAMPLE = {
   name: "Spaghetti Bolognese", servings: 4,
   items: [["Spaghetti", 500, "g"], ["Hackfleisch", 500, "g"], ["Zwiebeln", 2, "Stk."], ["Möhren", 2, "Stk."], ["Passierte Tomaten", 2, "Pck."], ["Parmesan", 1, "Pck."]].map(([name, amount, unit]) => ({ name, amount, unit, note: "" }))
@@ -300,6 +322,7 @@ const ICONS = {
   doc: "M6 3h8l4 4v14H6zM9 11h6M9 15h6", sort: "M8 5v14M8 5 5 8M8 5l3 3M16 19V5M16 19l-3-3M16 19l3-3", edit: "M4 20l1-4L16.5 4.5a2 2 0 0 1 3 3L8 19z",
   sun: "M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4",
   trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5", heart: "M12 20S4 15 4 9.3A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 8 2.3C20 15 12 20 12 20z",
+  moon: "M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z", auto: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v18M12 8l5.5-2.500M12 12.5l8.5-3.5M12 17l8-3.5", check: "M5 12.5l4.5 4.5L19 7.5",
   more: "M5 12h.01M12 12h.01M19 12h.01", move: "M4 9h15M15 5l4 4M20 15H5M9 19l-4-4", plus: "M12 5v14M5 12h14", grip: "M5 8h14M5 12h14M5 16h14", up: "M6 15l6-6 6 6", down: "M6 9l6 6 6-6", list: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"
 };
 function icon(name) {
@@ -535,11 +558,14 @@ function edit(item) {
 
 // Schnelleingabe: "500 g Hackfleisch" oder "Hackfleisch 500 g"
 function parse(text) {
-  const units = "(kg|kilo|gramm|g|ml|liter|l|x|stk|stück|pck|pkg|packungen|packung|päckchen|dosen|dose|bund|el|tl|prisen|prise)";
-  let m = text.match(new RegExp(`^(\\d+(?:[.,]\\d+)?)(?:\\s*${units}\\.?)?\\s+(.+)$`, "i"));
-  if (m) return { name: m[3], amount: num(m[1]), unit: UNIT[m[2]?.toLowerCase()] || "Stk." };
-  m = text.match(new RegExp(`^(.+?)\\s+(\\d+(?:[.,]\\d+)?)\\s*${units}\\.?$`, "i"));
-  if (m) return { name: m[1], amount: num(m[2]), unit: UNIT[m[3].toLowerCase()] };
+  const result = (name, amount, word) => {
+    const unit = UNIT[word?.toLowerCase()] || "Stk.";
+    return unit === "cl" || unit === "dl" ? { name, amount: num(amount) * (unit === "cl" ? 10 : 100), unit: "ml" } : { name, amount: num(amount), unit };
+  };
+  let m = text.match(new RegExp(`^(\\d+(?:[.,]\\d+)?)(?:\\s*${SIZE}${UNITS}\\.?)?\\s+(.+)$`, "i"));
+  if (m) return result(m[3], m[1], m[2]);
+  m = text.match(new RegExp(`^(.+?)\\s+(\\d+(?:[.,]\\d+)?)\\s*${UNITS}\\.?$`, "i"));
+  if (m) return result(m[1], m[2], m[3]);
   return { name: text };
 }
 
@@ -681,7 +707,7 @@ function deleteTemplate(t) {
   toast(`Vorlage „${t.name}“ gelöscht.`, "Rückgängig", () => hide(false));
 }
 
-$("unit").append(...["Stk.", "g", "kg", "ml", "l", "Pck.", "Dose", "Bund", "EL", "TL", "Prise"].map(u => new Option(u)));
+$("unit").append(...[...new Set(Object.values(UNIT))].filter(u => u !== "cl" && u !== "dl").map(u => new Option(u)));
 $("cat").append(new Option("Automatisch", ""), ...CATS.map(c => new Option(c)));
 
 $("form").onsubmit = event => {
@@ -748,29 +774,385 @@ let persons = 4, editing = null;
 const picks = new Map(); // abweichende Zielliste je Zutat
 const asText = i => [i.amount && String(i.amount).replace(".", ","), i.amount && i.unit, i.name].filter(Boolean).join(" ");
 
+const FRACTIONS = { "½": "0,5", "¼": "0,25", "¾": "0,75", "⅓": "0,33", "⅔": "0,67", "⅛": "0,125", "1/2": "0,5", "1/4": "0,25", "3/4": "0,75", "1/3": "0,33", "2/3": "0,67", "1/8": "0,125" };
 function parseLine(line) {
   return parse(line
-    .replace(/½/g, " 0,5").replace(/¼/g, " 0,25").replace(/¾/g, " 0,75")
-    .replace(/1\/2/g, "0,5").replace(/1\/4/g, "0,25").replace(/3\/4/g, "0,75")
-    .replace(/(\d)\s+0,/, "$1,")
-    .replace(/(\d)\.(\d{3})/g, "$1$2")
-    .replace(/(\d+)\s*[-–]\s*(\d+)/, "$2")
+    .replace(/[½¼¾⅓⅔⅛]|\b(?:1\/[2348]|[23]\/[34])(?!\d)/g, f => FRACTIONS[f] ? ` ${FRACTIONS[f]} ` : f)
+    .replace(/(\d)\s+0,(\d)/, "$1,$2")
+    .replace(/(\d)\.(\d{3})(?!\d)/g, "$1$2")
+    .replace(/^\s*(?:ca\.?|circa|etwa)\s+(?=\d)/i, "")
+    .replace(/(\d+(?:,\d+)?)\s*(?:[-–]|bis)\s*(\d+(?:,\d+)?)/, "$2")
     .replace(/^[^\p{L}\d]+/u, "")
+    .replace(/\s+/g, " ")
     .trim());
 }
 
-// Nur Einkaufsartikel: Anleitungen, Zeiten, Nährwerte und Überschriften aussortieren
-const STOP = /zubereit|anleitung|zutaten|rezept|personen|portionen|minute|stunde|\bmin\b|\bstd\b|°|\bgrad\b|\bofen\b|backofen|kcal|kalorien|nährwert|kohlenhydrate|schwierigkeit|www\.|http/i;
-const VERBS = /\b(schneiden|kochen|braten|backen|erhitzen|rühren|geben|lassen|servieren)\b/i; // gilt nur ohne Menge, sonst fehlt „1 kg Braten“
-const plausible = line => /\p{L}{2}/u.test(line) && !STOP.test(line) && (/^\s*[\d½¼¾]/.test(line) || !VERBS.test(line)) && !/:\s*$|^\s*(für\s|\d+\.\s)/i.test(line) && line.trim().split(/\s+/).length <= 7;
+// ---- Zutaten erkennen (Fotos, Screenshots, PDF, Word, Text) ----
+// Anleitungen, Zeiten, Nährwerte und Bedienelemente aussortieren
+const STOP = /zubereit|anleitung|zutaten|rezept|personen|portion|minute|stunde|\bmin\b|\bstd\b|°|\bgrad\b|\bofen\b|backofen|kcal|\bkj\b|kalorien|brennwert|nährwert|kohlenhydrate|ballaststoff|schwierigkeit|www\.|https?:|kommentar|bewertung|sterne\b|warenkorb|einkaufsliste|drucken|\bteilen\b|speichern|anmelden|cookie|\bschritte?\b|arbeitszeit|gesamtzeit|\b\d+\s*cm\b/i;
+// Nur klein geschrieben, damit „1 kg Braten“ erhalten bleibt
+const VERBS = /(^|\s)(ab|an|auf|aus|ein|unter|ver|zer|vor|zu|er|an|dar|hin|be)?(schneiden|kochen|braten|backen|hitzen|rühren|mischen|mengen|kneten|geben|gießen|lassen|servieren|heizen|streuen|würfeln|hacken|schälen|waschen|putzen|legen|stellen|heben|schlagen|pressen|reiben|dünsten|köcheln|garen|ruhen|gehen|nehmen|machen|bringen|füllen|streichen|schmecken|würzen|löschen|tropfen|kleinern|teilen|wird|werden|dann|danach|anschließend|bis|sobald)(?=[\s.,;]|$)/;
+const PREP = /^(aus der |a\. ?d\. ?)?(dose|glas|packung|beutel|tk|bio)$|\bgr(öße|\.|\b)|gehackt|gewürfelt|geschnitten|gerieben|gepresst|geschält|geputzt|gewaschen|entkernt|entsteint|halbiert|geviertelt|geschmolzen|zimmerwarm|raumtemperatur|weiche?\b|kalte?\b|warme?\b|abgetropft|zerdrückt|gehobelt|gezupft|in (feinen? |dünnen? |grobe[nr]? |kleinen? )?(scheiben|würfel|ringe|streifen|stücke)|\bfein|\bgrob|nach (belieben|geschmack|bedarf|wunsch)|\bzum\b|\bzur\b|\bfür\b|\boder\b|etwas|evtl|optional|ersatzweise|alternativ|z\. ?b\.|\bca\b|\bà\b|\d/i;
+const HEAD = /^\W*zutaten/i, END = /^\W*(zubereitung|anleitung|so geht|nährwert|und so geht|schritt 1|arbeitsschritte)/i;
+const plausible = line => /\p{L}{2}/u.test(line) && !STOP.test(line) && !/:\s*$|^\s*(für\s|\d+\.\s)/i.test(line) && line.trim().split(/\s+/).length <= 8;
 
-function onlyItems(lines) {
-  const isItem = l => plausible(l) && (/^[\d½¼¾]/.test(l) || /\d\s*(g|kg|ml|l|el|tl|stk|pck)\b/i.test(l) || (l.split(/\s+/).length <= 4 && guess(l) !== "Sonstiges"));
-  const rest = lines.slice(lines.findIndex(l => /zutaten/i.test(l)) + 1);
-  const end = rest.findIndex(l => /zubereitung|anleitung|so geht|nährwert/i.test(l));
-  const found = (end > 0 ? rest.slice(0, end) : rest).filter(isItem);
-  return found.length ? found : lines.filter(isItem);
+// Typische Lesefehler der Texterkennung
+function fixLine(text) {
+  return text.replace(/[.…_]{3,}/g, " ")
+    .replace(/\s*\d+[.,]\d{2}\s*€.*$/, "")
+    .trim()
+    .replace(/^[^\p{L}\d½¼¾⅓⅔⅛%|]+/u, "")
+    .replace(/^(?:[A-Za-z©®]{1,2}|0)\s+(?=[\d½¼¾⅓⅔⅛])/, "")
+    .replace(/^[Oo0Q©]\s+(?=\p{Lu})/u, "")
+    .replace(/^[Il|]\s+(?=\p{L})/u, "1 ")
+    .replace(/^(\d?)\s*(?:[YV][2a]|[Yy]|%|'?\/2|"|“|”)\s*(?=(?:TL|EL|Bund|Pck|Tasse|Becher|Liter|kg)\b)/u, "$1½ ")
+    .replace(/(\d)[oO](?=[\doO]|\s|g\b|m)/g, "$10").replace(/(\d)[oO](?=\s|g\b|m)/g, "$10")
+    .replace(/^(\d+[05])[98]\s+(?=\p{L})/u, "$1 g ")
+    .replace(/^(\d+[.,]\d)\s*[1Il|]\s+(?=\p{Lu})/u, "$1 l ").replace(/^(\d)\s+[1I|]\s+(?=\p{Lu})/u, "$1 l ")
+    .replace(/^(\d+)\s*(?:m[|I1]|mi)(?=\s)/, "$1 ml")
+    .replace(/^(\d+)\s*(?:\s[98]|[q&])\s+(?=\p{Lu})/u, (all, n) => n % 5 ? all : n + " g ")
+    .replace(/\s+/g, " ").trim();
 }
+
+function cleanName(name, amount) {
+  let [first, ...rest] = name
+    .replace(/\((n|e|en|r|er|s)\)/gi, amount === 1 ? "" : "$1")
+    .replace(/\s*\(([^)]*)\)?/g, (all, inner) => inner && !PREP.test(inner) ? all : "")
+    .split(/,\s*/);
+  first = first
+    .replace(/^(etwas|ca\.?|evtl\.?|ein wenig|wenig|einige|optional:?|frisch gemahlener)\s+/i, "")
+    .replace(/^(mittel)?(große?[rs]?|kleine?[rs]?|dicke?[rs]?)\s+/i, "")
+    .replace(/\s+(nach (belieben|geschmack|bedarf|wunsch)|zum .+|zur .+|für .+|n\.? ?b\.?|evtl\.?.*|optional|oder .+|in (scheiben|würfeln?|ringen?|streifen|stücken?))$/i, "");
+  return [first, ...rest.filter(part => part && !PREP.test(part))].join(", ").replace(/^[^\p{L}\d]+|[\s.,;:*|_\-–=+~»«"'“”]+$/gu, "").replace(/^([^(]*)\)+$/, "$1").trim();
+}
+
+const AMOUNT_ONLY = new RegExp(`^(ca\\.?\\s*)?[\\d½¼¾⅓⅔⅛][\\d\\s.,/½¼¾⅓⅔⅛–-]*(\\s*${SIZE}${UNITS}\\.?)?$`, "i");
+
+function toItem(line, trusted) {
+  const words = line.split(/\s+/).length;
+  if (!plausible(line) || VERBS.test(line) || (words > 5 && /[.!?]$/.test(line))) return null;
+  if (/^(fett|eiweiß|protein|davon)\b.*\d\s*g$/i.test(line)) return null;
+  const tail = line.match(/^(\p{L}[\p{L}\s-]+?):?\s+(\d{1,3})$/u);
+  const parsed = tail ? { name: tail[1], amount: num(tail[2]) } : parseLine(line.replace(/:\s/, " "));
+  const name = cleanName(parsed.name, parsed.amount);
+  if (!/\p{L}{3}/u.test(name) && !/^(ei|öl)$/i.test(name)) return null;
+  const count = name.split(/\s+/).length;
+  if (count > 5) return null;
+  if (!parsed.amount && !(count <= 4 && guess(name) !== "Sonstiges") && !(trusted && count <= 3 && /^\p{Lu}/u.test(name))) return null;
+  return { name, amount: parsed.amount || null, unit: parsed.unit || "Stk." };
+}
+
+// Zeilen: { text, x0, x1, y0, y1 }, bei reinem Text ohne Koordinaten
+function findItems(source) {
+  let lines = source.map(l => ({ ...l, text: fixLine(l.text) })).filter(l => l.text);
+  const beside = (a, b) => a.y1 !== undefined && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 0.5 * Math.min(a.y1 - a.y0, b.y1 - b.y0);
+  // Tabellen: Menge und Zutat in getrennten Spalten zusammenführen
+  const used = new Set();
+  for (const a of lines) {
+    if (!AMOUNT_ONLY.test(a.text)) continue;
+    const near = lines.filter(b => b !== a && !used.has(b) && !AMOUNT_ONLY.test(b.text) && beside(a, b) && !END.test(b.text));
+    const right = near.filter(b => b.x0 >= a.x1 - 5).sort((p, q) => p.x0 - q.x0)[0];
+    const left = near.filter(b => b.x1 <= a.x0 + 5).sort((p, q) => q.x1 - p.x1)[0];
+    const b = right || left;
+    if (!b) continue;
+    used.add(b);
+    a.text = fixLine(a.text + " " + b.text);
+    a.x0 = Math.min(a.x0, b.x0);
+  }
+  lines = lines.filter(l => !used.has(l));
+  // Karten: Zutat direkt unter der Menge (oder darüber), auch in mehreren Spalten
+  const single = lines.filter(l => l.y1 !== undefined && AMOUNT_ONLY.test(l.text));
+  const nextTo = (a, below) => lines.filter(b => {
+    const height = Math.max(a.y1 - a.y0, b.y1 - b.y0), gap = below ? b.y0 - a.y1 : a.y0 - b.y1;
+    return !AMOUNT_ONLY.test(b.text) && plausible(b.text) && gap > -0.4 * height && gap < 1.6 * height && Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 0.5 * Math.min(a.x1 - a.x0, b.x1 - b.x0);
+  }).sort((p, q) => below ? p.y0 - q.y0 : q.y1 - p.y1)[0];
+  const under = single.filter(a => nextTo(a, true)).length >= single.filter(a => nextTo(a, false)).length;
+  for (const a of single) {
+    const b = nextTo(a, under);
+    if (!b) continue;
+    a.text = fixLine(a.text + " " + b.text);
+    lines.splice(lines.indexOf(b), 1);
+  }
+  // Menge und Zutat untereinander
+  const alone = lines.findIndex(l => AMOUNT_ONLY.test(l.text));
+  if (alone >= 0) {
+    const free = l => l && !AMOUNT_ONLY.test(l.text) && !/^\d/.test(l.text) && plausible(l.text);
+    const nameFirst = free(lines[alone - 1]) && !free(lines[lines.findLastIndex(l => AMOUNT_ONLY.test(l.text)) + 1]);
+    for (let i = 0; i < lines.length; i++) {
+      if (!AMOUNT_ONLY.test(lines[i].text)) continue;
+      const j = nameFirst ? i - 1 : i + 1;
+      if (!free(lines[j])) continue;
+      lines[i].text = fixLine(lines[i].text + " " + lines[j].text);
+      lines.splice(j, 1);
+      if (nameFirst) i--;
+    }
+  }
+  const pick = part => {
+    const found = [];
+    const last = part.findLastIndex(l => /^[\d½¼¾⅓⅔⅛]/.test(l.text) && toItem(l.text));
+    let closed = false;
+    part.some((l, i) => {
+      if (END.test(l.text) && found.length) return closed = true;
+      for (const piece of split(l.text)) {
+        const item = toItem(piece, part.trusted && i <= last);
+        if (item) found.push(item);
+      }
+    });
+    return found;
+  };
+  const start = lines.findIndex(l => HEAD.test(l.text));
+  if (start >= 0) {
+    // Steht die Zubereitung daneben, nur die Spalte der Zutaten lesen
+    const head = lines[start], side = lines.find(l => END.test(l.text) && beside(head, l));
+    let part = lines.filter((l, i) => i > start && (!side || (side.x0 > head.x0 ? l.x0 < side.x0 - 10 : l.x0 > head.x0 - 40)));
+    // Zutaten gleich hinter der Überschrift
+    const inline = head.text.replace(/^\W*zutaten[^:]*:\s*/i, "");
+    if (inline !== head.text && inline) part = [{ ...head, text: inline }, ...part];
+    part.trusted = true;
+    const found = pick(part);
+    if (found.length > 1) return unique(found);
+  }
+  return unique(pick(lines));
+}
+
+function split(text) {
+  const parts = text.split(/,\s+(?=[\d½¼¾⅓⅔⅛])|;\s+|\s[•·|]\s/);
+  return parts.flatMap(part => {
+    if (/\d/.test(part)) return [part];
+    const words = part.replace(/\s+(nach|zum) .+$/i, "").split(/\s*,\s*|\s+und\s+|\s*[&\/+]\s*/);
+    return words.length > 1 && words.every(w => w.split(/\s+/).length <= 2 && guess(w) !== "Sonstiges") ? words : [part];
+  });
+}
+
+// Doppelte Zeilen (z. B. überlappende Screenshots) nur einmal
+const unique = found => [...new Map(found.map(i => [asText(i).toLowerCase(), i])).values()];
+
+function findServings(text) {
+  const m = text.match(/(\d{1,2})\s*(?:[-–]\s*\d+\s*)?(?:personen|person|portionen|portion|pers\b|port\b)/i) || text.match(/(?:personen|portionen)\D{0,3}(\d{1,2})\b/i);
+  return m && Number(m[1]) || null;
+}
+
+// Zubehör erst bei Bedarf laden, damit die App schnell startet
+let ocrScript, pdfModule;
+const CDN = "https://cdn.jsdelivr.net/npm/";
+const loadOcr = () => ocrScript ??= new Promise((resolve, reject) => {
+  document.head.append(el("script", { src: CDN + "tesseract.js@5.1.1/dist/tesseract.min.js", onload: resolve, onerror: () => { ocrScript = null; reject(); } }));
+});
+const loadPdf = () => pdfModule ??= import(CDN + "pdfjs-dist@5.4.530/legacy/build/pdf.min.mjs").then(pdf => {
+  pdf.GlobalWorkerOptions.workerSrc = CDN + "pdfjs-dist@5.4.530/legacy/build/pdf.worker.min.mjs";
+  return pdf;
+}).catch(error => { pdfModule = null; throw error; });
+
+const newCanvas = (width, height) => {
+  const canvas = el("canvas", { width: Math.round(width), height: Math.round(height) });
+  return [canvas, canvas.getContext("2d", { willReadFrequently: true })];
+};
+
+async function loadImage(file) {
+  const url = URL.createObjectURL(file), image = new Image();
+  image.src = url;
+  try { await image.decode(); } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+  return image;
+}
+
+// Bild aufbereiten: passende Größe, Graustufen, Schatten ausgleichen, dunkle Screenshots umkehren
+function prepare(source, sw = source.naturalWidth || source.width, sh = source.naturalHeight || source.height) {
+  const scale = Math.min(2.5, Math.max(1, 1600 / Math.min(sw, sh)), Math.sqrt(9e6 / (sw * sh)));
+  const [canvas, ctx] = newCanvas(sw * scale, sh * scale), { width, height } = canvas;
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, width, height);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(source, 0, 0, width, height);
+  const image = ctx.getImageData(0, 0, width, height), px = image.data, gray = new Uint8ClampedArray(width * height);
+  for (let i = 0, p = 0; i < gray.length; i++, p += 4) gray[i] = px[p] * 0.3 + px[p + 1] * 0.59 + px[p + 2] * 0.11;
+  // Helligkeit des Hintergrunds je Kachel bestimmen (Median), dunkle Bereiche werden umgekehrt
+  const size = Math.max(24, Math.round(Math.min(width, height) / 24)), cols = Math.ceil(width / size), rows = Math.ceil(height / size);
+  const tiles = new Float32Array(cols * rows);
+  for (let ty = 0; ty < rows; ty++) for (let tx = 0; tx < cols; tx++) {
+    const hist = new Uint32Array(256);
+    let n = 0;
+    for (let y = ty * size; y < Math.min(height, (ty + 1) * size); y += 2) for (let x = tx * size; x < Math.min(width, (tx + 1) * size); x += 2) { hist[gray[y * width + x]]++; n++; }
+    let sum = 0, v = 0;
+    while (v < 255 && (sum += hist[v]) < n * 0.6) v++;
+    tiles[ty * cols + tx] = v;
+  }
+  const at = (x, y) => tiles[Math.min(rows - 1, Math.max(0, y)) * cols + Math.min(cols - 1, Math.max(0, x))];
+  for (let y = 0, i = 0; y < height; y++) {
+    const fy = y / size - 0.5, y0 = Math.floor(fy), wy = fy - y0;
+    for (let x = 0; x < width; x++, i++) {
+      const fx = x / size - 0.5, x0 = Math.floor(fx), wx = fx - x0;
+      const bg = (at(x0, y0) * (1 - wx) + at(x0 + 1, y0) * wx) * (1 - wy) + (at(x0, y0 + 1) * (1 - wx) + at(x0 + 1, y0 + 1) * wx) * wy;
+      const value = bg < 110 ? 255 - (gray[i] - bg) / (255 - bg) * 255 : gray[i] / bg * 255;
+      const v = (value - 128) * 1.25 + 128;
+      px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = v > 235 ? 255 : v;
+      px[i * 4 + 3] = 255;
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+  return canvas;
+}
+
+// Wörter zu Zeilen verbinden, bei großen Lücken (Spalten) trennen
+function toLines(words) {
+  const rows = new Map();
+  words.forEach(w => rows.set(w.row, [...(rows.get(w.row) || []), w]));
+  return [...rows.values()].flatMap(row => {
+    const height = row.map(w => w.y1 - w.y0).sort((a, b) => a - b)[row.length >> 1], out = [];
+    row.sort((a, b) => a.x0 - b.x0).forEach(w => {
+      const last = out.at(-1);
+      if (last && w.x0 - last.x1 < height * 2) {
+        last.text += (w.x0 - last.x1 > height * 0.08 ? " " : "") + w.text;
+        last.x1 = Math.max(last.x1, w.x1); last.y0 = Math.min(last.y0, w.y0); last.y1 = Math.max(last.y1, w.y1);
+      } else out.push({ text: w.text, x0: w.x0, x1: w.x1, y0: w.y0, y1: w.y1 });
+    });
+    return out;
+  });
+}
+
+const familiar = word => /^\d+([.,]\d+)?$/.test(word) || UNIT[word.toLowerCase()] || guess(word) !== "Sonstiges";
+const fromTsv = tsv => toLines(tsv.split("\n").map(l => l.split("\t")).filter(c => c[0] === "5" && c[11]?.trim() && (Number(c[10]) > 25 || familiar(c[11].trim())))
+  .map(c => ({ row: c.slice(1, 5).join("-"), x0: +c[6], y0: +c[7], x1: +c[6] + +c[8], y1: +c[7] + +c[9], text: c[11].trim() })));
+
+// Erst mit automatischer Seitenaufteilung lesen, bei wenig Treffern noch einmal als einen Textblock
+async function readImage(source, worker) {
+  const image = prepare(source);
+  let best = null;
+  for (const mode of ["3", "6"]) {
+    await worker.setParameters({ tessedit_pageseg_mode: mode, user_defined_dpi: "300" });
+    const { data } = await worker.recognize(image);
+    const lines = fromTsv(data.tsv), result = { lines, items: findItems(lines) };
+    if (!best || result.items.length > best.items.length) best = result;
+    if (best.items.length >= 4) break;
+  }
+  return best.lines;
+}
+
+async function readPdf(file, getWorker) {
+  const pdf = await (await loadPdf()).getDocument({ data: await file.arrayBuffer() }).promise;
+  const lines = [];
+  for (let n = 1; n <= Math.min(pdf.numPages, 8); n++) {
+    const page = await pdf.getPage(n), { items: parts } = await page.getTextContent();
+    const words = parts.filter(p => p.str?.trim()).map(p => {
+      const [, , , size, x, y] = p.transform, h = p.height || Math.abs(size);
+      return { text: p.str.trim(), x0: x, x1: x + p.width, y0: -y - h, y1: -y, row: Math.round(y / 3) };
+    });
+    if (words.map(w => w.text).join("").length > 40) { lines.push(toLines(words)); continue; }
+    // Eingescannte Seite: als Bild lesen
+    const base = page.getViewport({ scale: 1 }), viewport = page.getViewport({ scale: 1600 / Math.min(base.width, base.height) });
+    const [canvas, canvasContext] = newCanvas(viewport.width, viewport.height);
+    await page.render({ canvas, canvasContext, viewport }).promise;
+    lines.push(await readImage(canvas, await getWorker()));
+  }
+  return lines;
+}
+
+// Word-Datei: Text aus dem ZIP lesen
+async function readDocx(file) {
+  const buffer = await file.arrayBuffer(), view = new DataView(buffer), bytes = new Uint8Array(buffer);
+  let end = buffer.byteLength - 22;
+  while (end >= 0 && view.getUint32(end, true) !== 0x06054b50) end--;
+  let pos = view.getUint32(end + 16, true);
+  while (view.getUint32(pos, true) === 0x02014b50) {
+    const size = view.getUint32(pos + 20, true), nameLength = view.getUint16(pos + 28, true), local = view.getUint32(pos + 42, true);
+    if (new TextDecoder().decode(bytes.subarray(pos + 46, pos + 46 + nameLength)) === "word/document.xml") {
+      const from = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+      let stream = new Blob([bytes.subarray(from, from + size)]).stream();
+      if (view.getUint16(pos + 10, true) === 8) stream = stream.pipeThrough(new DecompressionStream("deflate-raw"));
+      const xml = new DOMParser().parseFromString(await new Response(stream).text(), "text/xml");
+      const text = node => [...node.getElementsByTagName("*")].map(n => n.localName === "t" ? n.textContent : /^(tab|br)$/.test(n.localName) ? (n.localName === "br" ? "\n" : " ") : "").join("");
+      const inRow = node => { while ((node = node.parentNode)) if (node.localName === "tr") return true; };
+      return [...xml.getElementsByTagName("*")].filter(n => n.localName === "tr" || (n.localName === "p" && !inRow(n)))
+        .map(n => n.localName === "tr" ? [...n.children].filter(c => c.localName === "tc").map(text).join(" ") : text(n)).join("\n");
+    }
+    pos += 46 + nameLength + view.getUint16(pos + 30, true) + view.getUint16(pos + 32, true);
+  }
+  throw new Error("kein Word-Dokument");
+}
+
+// Gespeicherte Webseite: Rezeptdaten bevorzugen, sonst sichtbaren Text
+function readHtml(html) {
+  const page = new DOMParser().parseFromString(html, "text/html");
+  for (const script of page.querySelectorAll('script[type="application/ld+json"]')) {
+    try {
+      const find = node => node && typeof node === "object" && (node.recipeIngredient ? node : Object.values(node).map(find).find(Boolean));
+      const recipe = find(JSON.parse(script.textContent));
+      if (recipe) return `${recipe.recipeYield || ""}\nZutaten\n${recipe.recipeIngredient.join("\n")}`;
+    } catch {}
+  }
+  page.querySelectorAll("script,style,nav,footer").forEach(n => n.remove());
+  page.querySelectorAll("td,th").forEach(n => n.append(" "));
+  page.querySelectorAll("p,li,tr,div,br,h1,h2,h3,h4").forEach(n => n.after("\n"));
+  return page.body.textContent;
+}
+
+const textLines = text => text.split(/\r?\n/).map(line => ({ text: line }));
+
+let job = 0;
+async function readFiles(files) {
+  const run = ++job, say = text => { if (run === job) $("ocr").textContent = text; };
+  let worker, count = "";
+  const getWorker = async () => {
+    if (worker) return worker;
+    say("Texterkennung wird geladen …");
+    await loadOcr();
+    return worker = await Tesseract.createWorker("deu", 1, { logger: m => { if (m.status === "recognizing text") say(`${count}Text wird erkannt … ${Math.round(m.progress * 100)} %`); } });
+  };
+  const found = [], failed = [];
+  let servings = null;
+  for (const [i, file] of [...files].entries()) {
+    count = files.length > 1 ? `Datei ${i + 1} von ${files.length}: ` : "";
+    say(count + "Wird gelesen …");
+    try {
+      const name = (file.name || "").toLowerCase();
+      let pages;
+      if (file.type === "application/pdf" || name.endsWith(".pdf")) pages = await readPdf(file, getWorker);
+      else if (name.endsWith(".docx")) pages = [textLines(await readDocx(file))];
+      else if (/\.html?$/.test(name) || file.type === "text/html") pages = [textLines(readHtml(await file.text()))];
+      else if (/\.(txt|md|csv)$/.test(name) || file.type.startsWith("text/")) pages = [textLines(await file.text())];
+      else pages = [await readImage(await loadImage(file), await getWorker())];
+      pages.forEach(lines => {
+        servings ??= findServings(lines.map(l => l.text).join("\n"));
+        found.push(...findItems(lines));
+      });
+    } catch (error) {
+      console.error(error);
+      failed.push(file.name || "Bild");
+    }
+  }
+  await worker?.terminate();
+  if (run !== job) return;
+  if (servings) $("base").value = persons = servings;
+  const fresh = unique(found).map(asText);
+  $("recipeText").value = [...new Set([...$("recipeText").value.split("\n").filter(l => l.trim()), ...fresh])].join("\n");
+  say([
+    fresh.length ? `${fresh.length} ${fresh.length === 1 ? "Zutat" : "Zutaten"} erkannt, bitte kurz prüfen.` : failed.length ? "" : "Keine Zutaten gefunden. Nimm nur die Zutatenliste auf, gerade und gut beleuchtet, oder tippe sie ein.",
+    failed.length ? `Nicht lesbar: ${failed.join(", ")}. Prüfe die Internetverbindung oder nimm ein anderes Format.` : ""
+  ].filter(Boolean).join(" "));
+  preview();
+}
+
+$("photo").onchange = async () => {
+  const files = [...$("photo").files];
+  $("photo").value = "";
+  if (files.length) await readFiles(files);
+};
+
+// Eingefügte Bilder lesen, aus eingefügtem Text nur die Zutaten übernehmen
+$("recipe").addEventListener("paste", event => {
+  if (editing) return;
+  const files = [...event.clipboardData.files];
+  if (files.length) { event.preventDefault(); return readFiles(files); }
+  const text = event.clipboardData.getData("text/plain");
+  if (event.target !== $("recipeText") || text.trim().split("\n").length < 3) return;
+  const found = findItems(textLines(text));
+  if (!found.length) return;
+  event.preventDefault();
+  const servings = findServings(text);
+  if (servings) $("base").value = persons = servings;
+  $("recipeText").value = [$("recipeText").value.trim(), ...found.map(asText)].filter(Boolean).join("\n");
+  $("ocr").textContent = `${found.length} Zutaten übernommen, bitte kurz prüfen.`;
+  preview();
+});
 
 const ingredients = () => $("recipeText").value.split("\n")
   .filter(editing ? line => line.trim() : plausible)
@@ -785,7 +1167,7 @@ function scale(amount, unit, factor) {
   const value = amount * factor;
   if (unit === "g" || unit === "ml") return Math.round(value);
   if (unit === "kg" || unit === "l") return Math.round(value * 100) / 100;
-  const step = ["EL", "TL", "Prise"].includes(unit) ? 2 : 1;
+  const step = ["EL", "TL", "Prise", "Tasse", "Becher"].includes(unit) ? 2 : 1;
   return Math.ceil(value * step - 0.01) / step;
 }
 
@@ -812,6 +1194,7 @@ function preview() {
 
 function openRecipe(template, change) {
   editing = change ? template : null;
+  job++;
   picks.clear();
   persons = template?.servings || 4;
   $("base").value = editing ? template.servings || "" : persons;
@@ -822,7 +1205,7 @@ function openRecipe(template, change) {
   if (template && !editing) $("asTemplate").parentElement.hidden = true;
   $("recipeTitle").textContent = editing ? (template.id ? "Vorlage anpassen" : "Neue Vorlage") : "Rezept";
   $("recipeAdd").textContent = editing ? "Sichern" : "Hinzufügen";
-  $("ocr").textContent = "Am besten nur die Zutatenliste aufnehmen.";
+  $("ocr").textContent = "Fotos, Screenshots, PDF, Word- oder Textdateien. Du kannst mehrere auswählen.";
   $("target").replaceChildren(...lists.map(l => new Option(l.name, l.id)), new Option("Neue Liste", ""));
   $("target").value = activeId || "";
   preview();
@@ -841,45 +1224,6 @@ async function addIngredients(listId, content) {
     else updateDoc(doc(ref, same.id), { amount: (same.amount || 0) + (data.amount || 0) || null });
   });
 }
-
-async function shrink(file) {
-  const image = await createImageBitmap(file);
-  const factor = Math.min(1, 2000 / Math.max(image.width, image.height));
-  const canvas = el("canvas", { width: image.width * factor, height: image.height * factor });
-  canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-  return canvas;
-}
-
-// Texterkennung erst bei Bedarf laden, damit die App schnell startet
-let ocrScript;
-const loadOcr = () => ocrScript ??= new Promise((resolve, reject) => {
-  document.head.append(el("script", { src: "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js", onload: resolve, onerror: () => { ocrScript = null; reject(); } }));
-});
-
-$("photo").onchange = async () => {
-  const file = $("photo").files[0];
-  if (!file) return;
-  try {
-    $("ocr").textContent = "Texterkennung wird geladen …";
-    await loadOcr();
-    const worker = await Tesseract.createWorker("deu", 1, {
-      logger: m => { if (m.status === "recognizing text") $("ocr").textContent = `Text wird erkannt … ${Math.round(m.progress * 100)} %`; }
-    });
-    const { data } = await worker.recognize(await shrink(file));
-    await worker.terminate();
-    const servings = data.text.match(/(\d+)\s*(personen|portionen)/i)?.[1];
-    if (servings) $("base").value = persons = Number(servings);
-    const lines = (data.lines || data.text.split("\n").map(text => ({ text, confidence: 100 })))
-      .filter(l => l.confidence > 40)
-      .map(l => l.text.trim().replace(/^[^\p{L}\d½¼¾]+/u, "").replace(/^[A-Za-z©®]\s+(?=[\d½¼¾])/, ""));
-    $("recipeText").value = onlyItems(lines).join("\n");
-    $("ocr").textContent = "Nur erkannte Zutaten übernommen, bitte kurz prüfen.";
-    preview();
-  } catch {
-    $("ocr").textContent = "Das hat nicht geklappt. Du kannst die Zutaten auch eintippen oder einfügen.";
-  }
-  $("photo").value = "";
-};
 
 $("recipeBtn").onclick = () => openRecipe();
 $("recipeClose").onclick = () => $("recipe").close();
@@ -943,6 +1287,23 @@ if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.ser
 if (!/iPhone|iPad|iPod/.test(navigator.userAgent) && !(navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) {
   document.head.append(el("link", { rel: "manifest", href: "manifest.json" }));
 }
+
+// Darstellung: Automatisch folgt der Einstellung des Handys
+const THEMES = [["", "auto", "Automatisch"], ["light", "sun", "Hell"], ["dark", "moon", "Dunkel"]];
+const theme = () => localStorage.getItem("theme") || "";
+const showThemeIcon = () => $("themeBtn").replaceChildren(icon(THEMES.find(t => t[0] === theme())[1]));
+$("themeBtn").onclick = () => openPanel("Darstellung", THEMES.map(([value, symbol, text]) => {
+  const b = menuBtn(symbol, text, () => {
+    if (value) localStorage.setItem("theme", value); else localStorage.removeItem("theme");
+    applyTheme();
+    showThemeIcon();
+    $("themeBtn").onclick();
+  });
+  b.ariaPressed = value === theme();
+  if (value === theme()) { const mark = icon("check"); mark.classList.add("check"); b.append(mark); }
+  return b;
+}));
+showThemeIcon();
 
 const showNetwork = () => $("status").textContent = navigator.onLine ? "Wird mit allen geteilt" : "Offline, Änderungen werden später übertragen";
 addEventListener("online", showNetwork);
