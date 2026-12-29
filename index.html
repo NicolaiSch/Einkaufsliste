@@ -27,7 +27,7 @@
 :root[data-theme=dark] dialog{--bg:#1c1c1e;--card:#2c2c2e;--fill:#48484a;--line:#48484a}
 *{box-sizing:border-box;margin:0;padding:0}
 [hidden]{display:none!important}
-html{-webkit-text-size-adjust:100%;--side:clamp(12px,4.1vw,20px)}
+html{-webkit-text-size-adjust:100%;--side:clamp(12px,4.1vw,20px);scroll-padding:24px 0 calc(var(--bar,60px) + 70px)}
 html:has(dialog[open]){overflow:hidden}
 body{background:var(--bg);color:var(--ink);font:17px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
 /* Verhindert den iOS-Weichzeichner unter der Statusleiste: iOS braucht oben eine fixierte, deckende Leiste (über 10px hoch, volle Breite) */
@@ -64,7 +64,7 @@ h1{flex:1;font-size:clamp(26px,8.7vw,36px);line-height:1.2;font-weight:700;lette
 #tabs button{flex:none;padding:0 16px;border-radius:22px;background:var(--fill);color:var(--ink);font-weight:500}
 #tabs button.active{background:var(--tint);color:var(--on);font-weight:600}
 #tabs button.new{color:var(--tint)}
-main{padding-top:16px;padding-bottom:calc(100px + env(safe-area-inset-bottom))}
+main{padding-top:8px;padding-bottom:calc(var(--bar,60px) + 80px)}
 
 /* Gruppierte Karten wie in iOS */
 h2{font-size:15px;font-weight:600;color:var(--muted);margin:24px 16px 7px}
@@ -106,27 +106,39 @@ input.switch:checked::before{transform:translateX(20px)}
 .sort.drag{z-index:2;transition:none;box-shadow:0 6px 20px #0003;border-radius:14px}
 .group .sort .icon{width:52px;margin-right:-12px;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 
-/* Eingabe */
-#form .first{display:flex;align-items:center;padding:4px 4px 4px 16px}
-#form .first input{min-height:48px}
-#add{flex:none;width:44px;min-height:44px;padding:0;border-radius:50%;display:grid;place-items:center}
-#form.editing #add{width:auto;border-radius:22px;padding:0 16px}
-#form .line span{flex:0 0 96px}
-#form .line select{text-align:right;text-align-last:right;color:var(--muted)}
-#form .line input{text-align:right}
-#form #unit{width:90px;flex:none}
+/* Eingabeleiste unten */
+#form{position:fixed;left:0;right:0;bottom:var(--kb,0px);z-index:6;background:color-mix(in srgb,var(--bg) 86%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-top:1px solid var(--line);padding:10px max(var(--side),env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(var(--side),env(safe-area-inset-left))}
+#form.keyboard{padding-bottom:10px}
+#form>div{max-width:960px;margin:auto}
+.field{display:flex;align-items:center;gap:2px;background:var(--card);border-radius:28px;padding:4px 4px 4px 18px}
+.field input{min-height:46px;text-overflow:ellipsis}
+.field .icon{color:var(--tint)}
+#detailBtn[aria-expanded=true]{background:var(--fill);border-radius:50%}
+#form:not(.active) #detailBtn,#form.active #recipeBtn{display:none}
+#details{margin-bottom:8px!important}
+#add{flex:none;width:46px;min-height:46px;padding:0;border-radius:50%;display:grid;place-items:center}
+.edit .line>span{flex:0 0 96px}
+.edit .line select{text-align:right;text-align-last:right;color:var(--muted)}
+.edit .line input{text-align:right}
+.edit .unit{width:100px;flex:none}
 .links{display:flex;justify-content:space-between;gap:8px;padding:2px 16px}
-.links button{white-space:nowrap;padding:0;font-size:15px;display:flex;align-items:center;gap:6px}
-.links svg{width:20px;height:20px}
-#chips{display:flex;flex-wrap:wrap;gap:8px}
-.chip{display:inline-flex;background:var(--card);border-radius:22px;max-width:100%}
-.chip button{padding:0 4px 0 16px;color:var(--ink);overflow-wrap:anywhere;text-align:left}
+.links button{white-space:nowrap;padding:0;font-size:15px}
+#chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 calc(-1*var(--side));padding:0 var(--side)}
+#chips::-webkit-scrollbar{display:none}
+.chip{flex:none;display:inline-flex;background:var(--card);border-radius:22px}
+.chip button{padding:0 4px 0 16px;color:var(--ink);white-space:nowrap}
 .chip button.fav{padding:0 14px 0 8px;color:var(--red)}
 .chip svg{width:18px;height:18px}
 .chip.on button:first-child{color:var(--muted)}
 #empty{text-align:center;color:var(--muted);margin:36px 24px}
 #empty:empty{display:none}
-#listMenu{margin-top:32px}
+#cartBtn{display:flex;align-items:center;gap:6px;width:100%;margin-top:18px;padding:0 16px;font-size:15px;font-weight:600;color:var(--muted)}
+#cartBtn svg{width:18px;height:18px;margin-left:auto;transition:transform .2s}
+#cartBtn[aria-expanded=true] svg{transform:rotate(180deg)}
+#tabs .count{margin-left:7px;font-weight:600;opacity:.8;font-variant-numeric:tabular-nums}
+.flash .slide{animation:flash 1.2s}
+@keyframes flash{0%,40%{background:color-mix(in srgb,var(--tint) 28%,var(--card))}}
+button:disabled{opacity:.4;cursor:default}
 #gate{display:grid;gap:14px;margin-top:16px}
 #gate input{background:var(--card);border-radius:14px;padding:0 16px;min-height:50px}
 
@@ -134,7 +146,7 @@ input.switch:checked::before{transform:translateX(20px)}
 dialog{border:0;color:var(--ink);background:var(--bg);overflow-y:auto;overscroll-behavior:contain;max-width:none}
 dialog::backdrop{background:#0006}
 .sheet{width:min(100vw,560px);max-height:88dvh;margin:auto auto 0;border-radius:32px 32px 0 0;padding:0 16px calc(24px + env(safe-area-inset-bottom))}
-#recipe{height:92dvh;max-height:92dvh}
+#recipe,#editor{height:92dvh;max-height:92dvh}
 .sheet[open],#dlg[open]{animation:up .28s cubic-bezier(.2,.8,.2,1)}
 @keyframes up{from{transform:translateY(40px);opacity:0}}
 .head{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--bg);padding:14px 4px 10px}
@@ -162,20 +174,18 @@ textarea{display:block;width:100%;padding:12px 16px;resize:vertical}
 #preview{margin-bottom:20px}
 #preview li{gap:8px;padding:2px 12px 2px 16px;min-height:48px}
 
-#toast{position:fixed;left:50%;transform:translateX(-50%);z-index:5;bottom:calc(16px + env(safe-area-inset-bottom));width:min(calc(100vw - 32px),480px);display:flex;align-items:center;gap:12px;background:var(--toast);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);color:#fff;padding:4px 18px;border-radius:26px;font-size:15px}
+#toast{position:fixed;left:50%;transform:translateX(-50%);z-index:7;bottom:calc(var(--bar,16px) + 10px);width:min(calc(100vw - 32px),480px);display:flex;align-items:center;gap:12px;background:var(--toast);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);color:#fff;padding:4px 18px;border-radius:26px;font-size:15px}
 #toast span{flex:1;padding:8px 0}
 #toast button{color:#6ee787;font-weight:600}
 /* Schmale Handys */
 @media (max-width:379px){
   .links{padding:2px 8px}
   .links button{font-size:14px}
-  .links svg{width:18px;height:18px}
   .tpl{flex-wrap:wrap;padding-top:10px;padding-bottom:8px}
   .group>.tpl>span{flex:1 0 100%}
   .tpl .pill{flex:1}
 }
 @media (max-width:349px){
-  .long{display:none}
   .file{font-size:16px}
   li button.icon{width:40px}
 }
@@ -194,10 +204,10 @@ textarea{display:block;width:100%;padding:12px 16px;resize:vertical}
 <header>
   <div class="title">
     <h1>Einkaufsliste</h1>
-    <button id="themeBtn" class="round" aria-label="Darstellung: hell oder dunkel"></button>
     <button id="refresh" class="round" data-icon="refresh" aria-label="Aktualisieren"></button>
+    <button id="menuBtn" class="round" data-icon="more" aria-label="Menü"></button>
   </div>
-  <div class="sub"><span id="status" role="status"></span><small>v2.3.0</small></div>
+  <div class="sub"><span id="status" role="status"></span><small>v2.4.0</small></div>
   <nav id="tabs" aria-label="Listen"></nav>
 </header>
 <main>
@@ -207,40 +217,30 @@ textarea{display:block;width:100%;padding:12px 16px;resize:vertical}
     <button class="primary">Liste öffnen</button>
   </form>
   <section id="content" hidden>
-    <form id="form" autocomplete="off">
-      <div class="group">
-        <div class="first">
-          <input id="name" placeholder="z. B. 500 g Hackfleisch" aria-label="Artikel" required maxlength="80" enterkeyhint="done">
-          <button id="add" class="primary" aria-label="Hinzufügen"></button>
-        </div>
-        <div class="line detail" hidden><span>Menge</span><input id="amount" inputmode="decimal" placeholder="Keine" aria-label="Menge"><select id="unit" aria-label="Einheit"></select></div>
-        <div class="line detail" hidden><span>Kategorie</span><select id="cat" aria-label="Kategorie"></select></div>
-        <div class="line detail" hidden><span>Notiz</span><input id="note" placeholder="Optional" aria-label="Notiz" maxlength="80"></div>
-      </div>
-      <div class="links">
-        <button type="button" id="detailBtn" aria-expanded="false"></button>
-        <button type="button" id="recipeBtn"><i data-icon="camera"></i>Rezept</button>
-        <button type="button" id="editCancel" hidden>Abbrechen</button>
-      </div>
-    </form>
     <h2 id="favHead" hidden>Häufig gekauft</h2>
     <div id="chips"></div>
     <div id="open"></div>
   </section>
   <p id="empty"></p>
   <section id="cart" hidden>
-    <h2>Im Wagen</h2>
+    <button id="cartBtn" aria-controls="done"></button>
     <ul id="done"></ul>
     <div class="links"><button id="uncheck">Haken entfernen</button><button id="clear" class="danger"></button></div>
   </section>
-  <div id="listMenu" class="group menu" hidden>
-    <button id="tplBtn"><i data-icon="doc"></i>Vorlagen</button>
-    <button id="orderBtn"><i data-icon="sort"></i>Reihenfolge im Laden</button>
-    <button id="renameBtn"><i data-icon="edit"></i>Liste umbenennen</button>
-    <label id="awakeBox" hidden><i data-icon="sun"></i><span>Bildschirm anlassen</span><input type="checkbox" id="awake" class="switch" role="switch"></label>
-    <button id="delList" class="danger"><i data-icon="trash"></i>Liste löschen</button>
-  </div>
 </main>
+<form id="form" autocomplete="off" hidden>
+  <div id="details" class="group edit" hidden>
+    <div class="line"><span>Menge</span><input id="amount" inputmode="decimal" placeholder="Keine" aria-label="Menge"><select id="unit" class="unit" aria-label="Einheit"></select></div>
+    <div class="line"><span>Kategorie</span><select id="cat" aria-label="Kategorie"></select></div>
+    <div class="line"><span>Notiz</span><input id="note" placeholder="Optional" aria-label="Notiz" maxlength="80"></div>
+  </div>
+  <div class="field">
+    <input id="name" placeholder="z. B. 500 g Hackfleisch" aria-label="Artikel hinzufügen" required maxlength="80" enterkeyhint="done">
+    <button type="button" id="recipeBtn" class="icon" data-icon="camera" aria-label="Rezept hinzufügen"></button>
+    <button type="button" id="detailBtn" class="icon" data-icon="sliders" aria-label="Menge, Kategorie und Notiz" aria-expanded="false" aria-controls="details"></button>
+    <button id="add" class="primary" data-icon="plus" aria-label="Hinzufügen"></button>
+  </div>
+</form>
 <div id="toast" role="status" hidden></div>
 <dialog id="dlg" aria-labelledby="dlgTitle">
   <form method="dialog">
@@ -250,26 +250,37 @@ textarea{display:block;width:100%;padding:12px 16px;resize:vertical}
   </form>
 </dialog>
 <dialog id="panel" class="sheet"></dialog>
+<dialog id="editor" class="sheet" aria-labelledby="editorTitle">
+  <form id="editForm" autocomplete="off">
+    <div class="head"><button type="button" id="editCancel">Abbrechen</button><h3 id="editorTitle">Artikel</h3><button class="strong">Sichern</button></div>
+    <div class="group edit">
+      <div class="line"><span>Name</span><input id="eName" aria-label="Name" required maxlength="80"></div>
+      <div class="line"><span>Menge</span><input id="eAmount" inputmode="decimal" placeholder="Keine" aria-label="Menge"><select id="eUnit" class="unit" aria-label="Einheit"></select></div>
+      <div class="line"><span>Kategorie</span><select id="eCat" aria-label="Kategorie"></select></div>
+      <div class="line"><span>Notiz</span><input id="eNote" placeholder="Optional" aria-label="Notiz" maxlength="80"></div>
+    </div>
+  </form>
+</dialog>
 <dialog id="recipe" class="sheet" aria-labelledby="recipeTitle">
   <div class="head"><button id="recipeClose">Abbrechen</button><h3 id="recipeTitle"></h3><button id="recipeAdd" class="strong"></button></div>
-  <label class="file addonly"><i data-icon="camera"></i>Foto, Screenshot, Datei<input id="photo" type="file" accept="image/*,application/pdf,.pdf,.docx,.txt,.md,.html,.htm" multiple hidden></label>
-  <small id="ocr" class="addonly" role="status"></small>
-  <div class="group">
+  <label class="file s1 addonly"><i data-icon="camera"></i>Foto, Screenshot, Datei<input id="photo" type="file" accept="image/*,application/pdf,.pdf,.docx,.txt,.md,.html,.htm" multiple hidden></label>
+  <small id="ocr" class="s1 addonly" role="status"></small>
+  <div class="group s1">
     <input id="recipeName" placeholder="Name des Rezepts" aria-label="Name des Rezepts" maxlength="40">
     <div><textarea id="recipeText" rows="7" aria-label="Zutaten" placeholder="Eine Zutat pro Zeile, z. B. 500 g Spaghetti"></textarea></div>
   </div>
-  <div class="group">
+  <div class="group" id="recipeOptions">
     <div class="line" id="baseLine"><span>Rezept ist für</span><input id="base" type="number" inputmode="numeric" min="1" placeholder="optional" aria-label="Personen laut Rezept">Personen</div>
     <div class="line addonly"><span>Ich koche für</span><button id="less" class="pill" aria-label="Weniger Personen">−</button><b id="persons"></b><button id="more" class="pill" aria-label="Mehr Personen">+</button></div>
     <label class="line addonly"><span>Alle Zutaten auf</span><select id="target"></select></label>
     <label class="line addonly"><span>Als Vorlage speichern</span><input id="asTemplate" type="checkbox" class="switch" role="switch"></label>
   </div>
-  <ul id="preview" class="addonly"></ul>
+  <ul id="preview" class="s2 addonly"></ul>
 </dialog>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, addDoc, setDoc, updateDoc, onSnapshot, query, orderBy, limit, increment, writeBatch, getDocs, deleteDoc } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, addDoc, setDoc, updateDoc, onSnapshot, query, orderBy, limit, increment, writeBatch, getDocs, deleteDoc, where } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyD0XDRS9rUVXx3f_kRHfK20vWdXb7MhiqY",
@@ -323,6 +334,7 @@ const ICONS = {
   sun: "M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4",
   trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5", heart: "M12 20S4 15 4 9.3A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 8 2.3C20 15 12 20 12 20z",
   moon: "M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z", auto: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v18M12 8l5.5-2.500M12 12.5l8.5-3.5M12 17l8-3.5", check: "M5 12.5l4.5 4.5L19 7.5",
+  sliders: "M4 8h9M19 8h1M4 16h1M11 16h9M16 10.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM8 18.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
   more: "M5 12h.01M12 12h.01M19 12h.01", move: "M4 9h15M15 5l4 4M20 15H5M9 19l-4-4", plus: "M12 5v14M5 12h14", grip: "M5 8h14M5 12h14M5 16h14", up: "M6 15l6-6 6 6", down: "M6 9l6 6 6-6", list: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"
 };
 function icon(name) {
@@ -342,7 +354,7 @@ document.querySelectorAll("[data-icon]").forEach(n => n.tagName === "I" ? n.repl
 let code, lists = [], items = [], templates = [], known = new Map(), settings = {}, favorites = new Map();
 // Reihenfolge je Liste (= Laden)
 const orderOf = () => [...new Set([...(activeList()?.order || settings.order || []).filter(c => CATS.includes(c)), ...CATS])];
-let activeId = null, editId = null, loaded = false, stopItems, stopFavs, onName, timer, lock;
+let activeId = null, loaded = false, stopItems, stopFavs, onName, timer, lock;
 const favRef = () => collection(db, "lists", code, "listen", activeId, "favoriten");
 
 const col = name => collection(db, "lists", code, name);
@@ -353,7 +365,33 @@ const strip = ({ id, ...data }) => data;
 const norm = name => name.trim().toLowerCase();
 const key = name => "a-" + encodeURIComponent(norm(name));
 const num = value => parseFloat(String(value).replace(",", ".")) || null;
+// Obst und Gemüse aus der Dose steht bei den Vorräten
+const guessFor = (name, unit) => { const cat = guess(name); return unit === "Dose" && cat === "Obst & Gemüse" ? "Vorräte" : cat; };
 const guess = name => known.get(key(name))?.category || GUESS.find(([, rule]) => rule.test(norm(name)))?.[0] || "Sonstiges";
+// Mehrzahl der Einheiten: 3 Dosen, 2 Flaschen
+const PLURAL = { Dose: "Dosen", Flasche: "Flaschen", Zehe: "Zehen", Scheibe: "Scheiben", Stange: "Stangen", Zweig: "Zweige", Kugel: "Kugeln", Tasse: "Tassen", Glas: "Gläser", Prise: "Prisen" };
+const unitText = ({ amount, unit }) => amount > 1 && PLURAL[unit] || unit;
+
+// Gleicher Artikel trotz Einzahl/Mehrzahl: Zwiebel = Zwiebeln, Apfel = Äpfel
+const fold = name => norm(name).replace(/ä/g, "a").replace(/ö/g, "o").replace(/ü/g, "u").replace(/ß/g, "ss");
+function alike(a, b) {
+  const [short, long] = [fold(a), fold(b)].sort((x, y) => x.length - y.length);
+  if (short === long) return true;
+  if (!long.startsWith(short) || (short === "kohl" && long === "kohle")) return false;
+  const rest = long.slice(short.length);
+  return short.length > 2 ? ["e", "n", "en", "er", "s"].includes(rest) : short === "ei" && rest === "er";
+}
+// Mengen addieren, auch g + kg und ml + l
+function combine(a, b) {
+  if (!a.amount || !b.amount) return a.amount ? { amount: a.amount, unit: a.unit } : b.amount ? { amount: b.amount, unit: b.unit } : null;
+  if (a.unit === b.unit) return { amount: Math.round((a.amount + b.amount) * 100) / 100, unit: a.unit };
+  for (const [small, big] of [["g", "kg"], ["ml", "l"]]) {
+    if (![a, b].every(i => i.unit === small || i.unit === big)) continue;
+    const total = [a, b].reduce((sum, i) => sum + i.amount * (i.unit === big ? 1000 : 1), 0);
+    return total >= 1000 ? { amount: Math.round(total) / 1000, unit: big } : { amount: Math.round(total), unit: small };
+  }
+  return null;
+}
 const activeList = () => lists.find(l => l.id === activeId);
 
 function onError(error) {
@@ -377,6 +415,7 @@ function start(value) {
   onSnapshot(byAge(col("listen")), snap => {
     lists = read(snap);
     loaded = true;
+    watchCounts();
     const wanted = activeId || localStorage.getItem("list");
     const next = (lists.find(l => l.id === wanted) || lists[0])?.id || null;
     if (next !== activeId || !next) select(next); else { renderTabs(); render(); }
@@ -397,23 +436,61 @@ function select(id) {
   if (id) stopFavs = onSnapshot(favRef(), snap => { favorites = new Map(read(snap).map(f => [f.id, f])); render(); }, onError);
 }
 
+// Offene Artikel je Liste zählen
+const counts = new Map(), countStops = new Map();
+function watchCounts() {
+  for (const [id, stop] of countStops) if (!lists.some(l => l.id === id)) { stop(); countStops.delete(id); counts.delete(id); }
+  lists.filter(l => !countStops.has(l.id)).forEach(l => countStops.set(l.id, onSnapshot(
+    query(collection(db, "lists", code, "listen", l.id, "artikel"), where("checked", "==", false)),
+    snap => { counts.set(l.id, snap.docs.length); renderTabs(); }, onError)));
+}
+
 function renderTabs() {
+  const left = $("tabs").scrollLeft;
   $("tabs").replaceChildren(
-    ...lists.map(l => btn(l.name, () => select(l.id), l.id === activeId ? "active" : "")),
+    ...lists.map(l => {
+      const n = counts.get(l.id), b = btn(l.name, () => select(l.id), l.id === activeId ? "active" : "", n ? `${l.name}, ${n} offen` : l.name);
+      if (l.id === activeId) b.ariaCurrent = "true";
+      if (n) b.append(el("span", { className: "count", textContent: n }));
+      return b;
+    }),
     btn("+ Neue Liste", () => ask("Neue Liste", "", name => {
       const ref = doc(col("listen"));
       setDoc(ref, { name, createdAt: Date.now() });
       select(ref.id);
     }), "new")
   );
+  $("tabs").scrollLeft = left;
 }
 
 const pair = item => [doc(itemsRef(), item.id), strip(item)];
 
-function row(item) {
+// Abgehakte bleiben kurz stehen, damit beim schnellen Abhaken nichts unter dem Finger wegrutscht
+const staying = new Set();
+let recent = [], stayTimer;
+function check(item, checked) {
   const ref = doc(itemsRef(), item.id);
-  const box = el("input", { type: "checkbox", checked: item.checked, onchange: () => updateDoc(ref, { checked: box.checked }) });
-  const detail = [item.amount && `${item.amount.toLocaleString("de-DE")} ${item.unit}`, item.note].filter(Boolean).join(" · ");
+  clearTimeout(stayTimer);
+  stayTimer = setTimeout(() => { staying.clear(); render(); }, 1300);
+  recent = recent.filter(r => r.ref.path !== ref.path);
+  if (checked) {
+    staying.add(item.id);
+    recent.push({ ref, name: item.name });
+    const all = recent;
+    toast(all.length > 1 ? `${all.length} Artikel im Wagen.` : `„${item.name}“ im Wagen.`, "Rückgängig", () => {
+      staying.clear();
+      all.forEach(r => updateDoc(r.ref, { checked: false }));
+    }, all);
+  } else {
+    staying.delete(item.id);
+    if (!recent.length && $("toast").dataset.kind === "check") $("toast").hidden = true;
+  }
+  updateDoc(ref, { checked });
+}
+
+function row(item) {
+  const box = el("input", { type: "checkbox", checked: item.checked, onchange: () => check(item, box.checked) });
+  const detail = [item.amount && `${item.amount.toLocaleString("de-DE")} ${unitText(item)}`, item.note].filter(Boolean).join(" · ");
   const fav = favorites.has(key(item.name));
   const slide = el("div", { className: "slide" },
     el("label", {}, box, el("span", { className: "name" }, el("span", { textContent: item.name }), el("small", { textContent: detail }))),
@@ -422,6 +499,7 @@ function row(item) {
   const drop = () => remove([pair(item)], `„${item.name}“ gelöscht.`);
   const wipe = btn("Löschen", drop, "wipe", `${item.name} löschen`);
   const li = el("li", { className: item.checked ? "swipe done" : "swipe" }, wipe, slide);
+  li.dataset.id = item.id;
   swipe(li, slide, drop);
   return li;
 }
@@ -468,10 +546,10 @@ function swipe(li, slide, drop) {
   };
   // Ein Tipp nach dem Wischen soll nichts abhaken
   slide.addEventListener("click", event => {
-    if (!offset && Date.now() - moved > 400) return;
+    if (!offset && Date.now() - moved > 80) return;
     event.preventDefault();
     event.stopPropagation();
-    if (Date.now() - moved > 400) close();
+    if (Date.now() - moved > 80) close();
   }, true);
 }
 
@@ -501,60 +579,90 @@ function showMove(item) {
   })) : [el("div", { className: "line" }, "Lege zuerst eine zweite Liste an.")]);
 }
 
+let flashId = null; // neu hinzugefügter Artikel, wird kurz hervorgehoben
 function render() {
   if (!code) return;
-  const open = items.filter(i => !i.checked), done = items.filter(i => i.checked);
-  $("content").hidden = $("listMenu").hidden = !activeId;
-  $("empty").textContent = !loaded ? "Lädt …" : !activeId ? "Lege mit „+ Neue Liste“ deine erste Liste an." : items.length ? "" : "Noch nichts auf der Liste. Trag oben deinen ersten Artikel ein.";
+  const open = items.filter(i => !i.checked || staying.has(i.id)), done = items.filter(i => i.checked && !staying.has(i.id));
+  $("content").hidden = $("form").hidden = !activeId;
+  $("empty").textContent = !loaded ? "Lädt …" : !activeId ? "Lege mit „+ Neue Liste“ deine erste Liste an." : items.length ? "" : "Noch nichts auf der Liste. Trag unten deinen ersten Artikel ein.";
   $("open").replaceChildren(...orderOf().flatMap(cat => {
     const group = open.filter(i => (i.category || guess(i.name)) === cat);
     return group.length ? [el("div", {}, el("h2", { textContent: cat }), el("ul", {}, ...(activeId ? group.map(row) : [])))] : [];
   }));
   $("done").replaceChildren(...(activeId ? done.map(row) : []));
   $("cart").hidden = !done.length;
+  const shown = localStorage.getItem("cart") === "1";
+  $("cartBtn").replaceChildren(`Im Wagen (${done.length})`, icon("down"));
+  $("cartBtn").ariaExpanded = shown;
+  $("done").hidden = !shown;
   $("clear").textContent = `Abgehakte löschen (${done.length})`;
   $("favHead").hidden = !activeId || !favorites.size;
-  const favs = activeId ? [...favorites.values()].sort((a, b) => a.name.localeCompare(b.name, "de")) : [];
-  $("chips").replaceChildren(...favs.map(({ id, ...data }) => {
-    const on = open.some(i => norm(i.name) === norm(data.name));
+  const favs = activeId ? [...favorites.values()].map(f => ({ ...f, on: open.some(i => alike(i.name, f.name)) }))
+    .sort((a, b) => a.on - b.on || a.name.localeCompare(b.name, "de")) : [];
+  $("chips").replaceChildren(...favs.map(({ id, on, ...data }) => {
     return el("span", { className: on ? "chip on" : "chip" },
       btn(`${on ? "✓" : "+"} ${data.name}`, () => addItem(data)),
       iconBtn("heart", () => toggleFav(data), `${data.name} aus Favoriten entfernen`, "fav"));
   }));
+  const fresh = flashId && document.querySelector(`#open li[data-id="${flashId}"]`);
+  if (!fresh) return;
+  flashId = null;
+  fresh.classList.add("flash");
+  const box = fresh.getBoundingClientRect();
+  if (box.top < 40 || box.bottom > $("form").getBoundingClientRect().top) fresh.scrollIntoView({ block: "center" });
 }
 
 function resetForm() {
-  editId = null;
   $("form").reset();
-  setEditing(false);
-}
-
-function setEditing(on) {
-  $("form").classList.toggle("editing", on);
-  $("add").replaceChildren(on ? "Sichern" : icon("plus"));
-  $("add").ariaLabel = on ? "Sichern" : "Hinzufügen";
-  $("editCancel").hidden = !on;
-  $("recipeBtn").hidden = on;
-  showDetails(on);
+  showDetails(false);
 }
 
 function showDetails(on) {
-  document.querySelectorAll(".detail").forEach(node => node.hidden = !on);
+  $("details").hidden = !on;
   $("detailBtn").ariaExpanded = on;
-  $("detailBtn").replaceChildren(icon(on ? "up" : "down"), el("span", {}, "Menge", el("span", { className: "long", textContent: ", Kategorie, Notiz" })));
+  updateBar();
 }
 
-function edit(item) {
-  editId = item.id;
-  $("name").value = item.name;
-  $("amount").value = item.amount ? String(item.amount).replace(".", ",") : "";
-  $("unit").value = item.unit;
-  $("cat").value = item.category || "";
-  $("note").value = item.note || "";
-  setEditing(true);
-  scrollTo({ top: 0 });
-  $("name").focus({ preventScroll: true });
+// Beim Tippen erscheint der Knopf für Details, sonst die Kamera
+let barTimer;
+function updateBar() {
+  clearTimeout(barTimer);
+  const active = $("form").contains(document.activeElement) || !!$("name").value || !$("details").hidden;
+  if (active) $("form").classList.add("active");
+  else barTimer = setTimeout(() => $("form").classList.remove("active"), 200);
 }
+["focusin", "focusout", "input"].forEach(type => $("form").addEventListener(type, () => setTimeout(updateBar)));
+
+// Leiste über der Bildschirmtastatur halten und Platz für sie freilassen
+new ResizeObserver(() => document.documentElement.style.setProperty("--bar", $("form").offsetHeight + "px")).observe($("form"));
+function followKeyboard() {
+  const view = window.visualViewport, gap = view.scale > 1.05 ? 0 : document.documentElement.clientHeight - view.height - view.offsetTop;
+  const open = gap > 100;
+  $("form").classList.toggle("keyboard", open);
+  document.documentElement.style.setProperty("--kb", (open ? gap : 0) + "px");
+}
+if (window.visualViewport) ["resize", "scroll"].forEach(type => visualViewport.addEventListener(type, followKeyboard));
+
+let editRef = null;
+function edit(item) {
+  editRef = doc(itemsRef(), item.id);
+  $("eName").value = item.name;
+  $("eAmount").value = item.amount ? String(item.amount).replace(".", ",") : "";
+  $("eUnit").value = item.unit || "Stk.";
+  $("eCat").value = item.category || "";
+  $("eNote").value = item.note || "";
+  $("editor").showModal();
+}
+$("editCancel").onclick = () => $("editor").close();
+$("editForm").onsubmit = event => {
+  event.preventDefault();
+  const name = $("eName").value.trim();
+  if (!name) return;
+  const data = { name, amount: num($("eAmount").value), unit: $("eUnit").value, category: $("eCat").value || guess(name), note: $("eNote").value.trim() };
+  updateDoc(editRef, data);
+  setDoc(doc(col("history"), key(name)), { ...data, count: increment(0) }, { merge: true });
+  $("editor").close();
+};
 
 // Schnelleingabe: "500 g Hackfleisch" oder "Hackfleisch 500 g"
 function parse(text) {
@@ -570,12 +678,19 @@ function parse(text) {
 }
 
 function addItem(data, force) {
-  const same = items.find(i => norm(i.name) === norm(data.name));
+  const same = items.find(i => !i.checked && alike(i.name, data.name)) || items.find(i => i.checked && alike(i.name, data.name));
   if (same && !same.checked && !force) {
-    return toast(`„${same.name}“ steht schon auf der Liste.`, "Trotzdem hinzufügen", () => addItem(data, true));
+    const total = data.amount && combine(same, data), ref = doc(itemsRef(), same.id);
+    if (!total) return toast(`„${same.name}“ steht schon auf der Liste.`, "Trotzdem hinzufügen", () => addItem(data, true));
+    const before = { amount: same.amount ?? null, unit: same.unit };
+    flashId = same.id;
+    updateDoc(ref, total);
+    return toast(`„${same.name}“: jetzt ${total.amount.toLocaleString("de-DE")} ${unitText(total)}.`, "Rückgängig", () => updateDoc(ref, before));
   }
-  if (same?.checked) updateDoc(doc(itemsRef(), same.id), { ...data, checked: false });
-  else addDoc(itemsRef(), { ...data, checked: false, createdAt: Date.now() });
+  const ref = same?.checked ? doc(itemsRef(), same.id) : doc(itemsRef());
+  flashId = ref.id;
+  staying.delete(ref.id);
+  setDoc(ref, { ...data, checked: false, createdAt: same?.checked ? same.createdAt : Date.now() });
   setDoc(doc(col("history"), key(data.name)), { ...data, count: increment(1) }, { merge: true });
 }
 
@@ -589,11 +704,13 @@ function remove(pairs, message, after) {
   toast(message, "Rückgängig", () => { write((batch, ref, data) => batch.set(ref, data)); after?.(); });
 }
 
-function toast(message, action, run) {
-  $("toast").replaceChildren(el("span", { textContent: message }), btn(action, () => { $("toast").hidden = true; run(); }));
+function toast(message, action, run, checks = []) {
+  recent = checks;
+  $("toast").dataset.kind = checks.length ? "check" : "";
+  $("toast").replaceChildren(el("span", { textContent: message }), btn(action, () => { $("toast").hidden = true; recent = []; run(); }));
   $("toast").hidden = false;
   clearTimeout(timer);
-  timer = setTimeout(() => $("toast").hidden = true, 6000);
+  timer = setTimeout(() => { $("toast").hidden = true; recent = []; }, 6000);
 }
 
 function ask(title, value, done) {
@@ -676,7 +793,7 @@ function showTemplates() {
         $("panel").close();
         if (t.servings) return openRecipe(t);
         t.items
-          .filter(i => !items.some(x => !x.checked && norm(x.name) === norm(i.name)))
+          .filter(i => !items.some(x => !x.checked && alike(x.name, i.name)))
           .forEach(i => addItem({ ...i, category: i.category || guess(i.name) }));
       }, "pill"),
       iconBtn("edit", () => { $("panel").close(); openRecipe(t, true); }, "Vorlage anpassen"),
@@ -707,34 +824,29 @@ function deleteTemplate(t) {
   toast(`Vorlage „${t.name}“ gelöscht.`, "Rückgängig", () => hide(false));
 }
 
-$("unit").append(...[...new Set(Object.values(UNIT))].filter(u => u !== "cl" && u !== "dl").map(u => new Option(u)));
-$("cat").append(new Option("Automatisch", ""), ...CATS.map(c => new Option(c)));
+for (const id of ["unit", "eUnit"]) $(id).append(...[...new Set(Object.values(UNIT))].filter(u => u !== "cl" && u !== "dl").map(u => new Option(u)));
+for (const id of ["cat", "eCat"]) $(id).append(new Option("Automatisch", ""), ...CATS.map(c => new Option(c)));
 
 $("form").onsubmit = event => {
   event.preventDefault();
   const typed = $("name").value.trim();
   if (!typed) return;
   const amount = num($("amount").value);
-  const parsed = amount || editId ? { name: typed } : parse(typed);
+  const parsed = amount ? { name: typed } : parse(typed);
   const data = {
     name: parsed.name,
     amount: amount ?? parsed.amount ?? null,
     unit: parsed.unit || $("unit").value,
-    category: $("cat").value || guess(parsed.name),
+    category: $("cat").value || guessFor(parsed.name, parsed.unit || $("unit").value),
     note: $("note").value.trim()
   };
-  if (editId) {
-    updateDoc(doc(itemsRef(), editId), data);
-    setDoc(doc(col("history"), key(data.name)), { ...data, count: increment(0) }, { merge: true });
-  } else {
-    addItem(data);
-    $("name").focus();
-  }
+  addItem(data);
   resetForm();
+  $("name").focus();
 };
 
-$("detailBtn").onclick = () => showDetails($("detailBtn").ariaExpanded !== "true");
-$("editCancel").onclick = resetForm;
+$("detailBtn").onclick = () => showDetails($("details").hidden);
+$("cartBtn").onclick = () => { localStorage.setItem("cart", localStorage.getItem("cart") === "1" ? "" : "1"); render(); };
 
 $("uncheck").onclick = () => {
   const refs = items.filter(i => i.checked).map(i => doc(itemsRef(), i.id));
@@ -752,27 +864,41 @@ $("clear").onclick = () => {
   remove(done.map(pair), `${done.length} Artikel gelöscht.`);
 };
 
-$("delList").onclick = () => {
+function deleteList() {
   const list = activeList();
   if (!confirm(`Liste „${list.name}“ mit allen Artikeln löschen?`)) return;
   remove([...items.map(pair), [doc(col("listen"), list.id), strip(list)]], `Liste „${list.name}“ gelöscht.`, () => select(list.id));
-};
+}
 
-$("renameBtn").onclick = () => {
+function renameList() {
   const ref = doc(col("listen"), activeId);
   ask("Liste umbenennen", activeList().name, name => updateDoc(ref, { name }));
+}
+
+$("menuBtn").onclick = () => {
+  const list = activeList(), then = run => () => { $("panel").close(); run(); };
+  const awake = el("input", { type: "checkbox", className: "switch", role: "switch", checked: awakeOn(), onchange: () => { localStorage.setItem("awake", awake.checked ? "1" : ""); keepAwake(); } });
+  openPanel(list?.name || "Menü", [
+    ...(list ? [
+      menuBtn("camera", "Rezept hinzufügen", then(() => openRecipe())),
+      menuBtn("doc", "Vorlagen", showTemplates),
+      menuBtn("sort", "Reihenfolge im Laden", showOrder),
+      menuBtn("edit", "Liste umbenennen", then(renameList))
+    ] : []),
+    ...("wakeLock" in navigator ? [el("label", {}, icon("sun"), el("span", { textContent: "Bildschirm anlassen" }), awake)] : []),
+    menuBtn("auto", "Darstellung", showThemes),
+    ...(list ? [menuBtn("trash", "Liste löschen", then(deleteList), "danger")] : [])
+  ]);
 };
-$("tplBtn").onclick = showTemplates;
-$("orderBtn").onclick = showOrder;
 $("dlg").onclose = () => {
   const name = $("listName").value.trim();
   if ($("dlg").returnValue === "ok" && name) onName(name);
 };
 
 // Rezept per Foto, die Texterkennung läuft auf dem Gerät
-let persons = 4, editing = null;
+let persons = 4, editing = null, step = 1;
 const picks = new Map(); // abweichende Zielliste je Zutat
-const asText = i => [i.amount && String(i.amount).replace(".", ","), i.amount && i.unit, i.name].filter(Boolean).join(" ");
+const asText = i => [i.amount && String(i.amount).replace(".", ","), i.amount && unitText(i), i.name].filter(Boolean).join(" ");
 
 const FRACTIONS = { "½": "0,5", "¼": "0,25", "¾": "0,75", "⅓": "0,33", "⅔": "0,67", "⅛": "0,125", "1/2": "0,5", "1/4": "0,25", "3/4": "0,75", "1/3": "0,33", "2/3": "0,67", "1/8": "0,125" };
 function parseLine(line) {
@@ -1089,6 +1215,7 @@ const textLines = text => text.split(/\r?\n/).map(line => ({ text: line }));
 
 let job = 0;
 async function readFiles(files) {
+  $("recipeAdd").disabled = true;
   const run = ++job, say = text => { if (run === job) $("ocr").textContent = text; };
   let worker, count = "";
   const getWorker = async () => {
@@ -1121,6 +1248,7 @@ async function readFiles(files) {
   }
   await worker?.terminate();
   if (run !== job) return;
+  $("recipeAdd").disabled = false;
   if (servings) $("base").value = persons = servings;
   const fresh = unique(found).map(asText);
   $("recipeText").value = [...new Set([...$("recipeText").value.split("\n").filter(l => l.trim()), ...fresh])].join("\n");
@@ -1173,7 +1301,7 @@ function scale(amount, unit, factor) {
 
 function scaled() {
   const factor = persons / (num($("base").value) || persons);
-  return ingredients().map(i => ({ ...i, amount: scale(i.amount, i.unit, factor), category: guess(i.name), note: "" }));
+  return ingredients().map(i => ({ ...i, amount: scale(i.amount, i.unit, factor), category: guessFor(i.name, i.unit), note: "" }));
 }
 
 function listSelect(value, onchange) {
@@ -1192,9 +1320,24 @@ function preview() {
   }));
 }
 
+// Schritt 1: Zutaten prüfen, Schritt 2: Personen und Listen wählen
+function showStep(n) {
+  step = n;
+  const box = $("recipe");
+  box.querySelectorAll(".s1").forEach(node => node.hidden = n === 2 || (editing && node.classList.contains("addonly")));
+  box.querySelectorAll(".s2").forEach(node => node.hidden = n === 1);
+  $("recipeOptions").hidden = n === 1 && !editing;
+  $("recipeTitle").textContent = editing ? (editing.id ? "Vorlage anpassen" : "Neue Vorlage") : n === 1 ? "Zutaten" : "Mengen";
+  $("recipeClose").textContent = n === 2 ? "Zurück" : "Abbrechen";
+  $("recipeAdd").textContent = editing ? "Sichern" : n === 1 ? "Weiter" : "Hinzufügen";
+  if (n === 2) preview();
+  box.scrollTop = 0;
+}
+
 function openRecipe(template, change) {
   editing = change ? template : null;
   job++;
+  $("recipeAdd").disabled = false;
   picks.clear();
   persons = template?.servings || 4;
   $("base").value = editing ? template.servings || "" : persons;
@@ -1202,31 +1345,34 @@ function openRecipe(template, change) {
   $("recipeText").value = template ? template.items.map(asText).join("\n") : "";
   $("asTemplate").checked = false;
   $("recipe").querySelectorAll(".addonly").forEach(node => node.hidden = !!editing);
-  if (template && !editing) $("asTemplate").parentElement.hidden = true;
-  $("recipeTitle").textContent = editing ? (template.id ? "Vorlage anpassen" : "Neue Vorlage") : "Rezept";
-  $("recipeAdd").textContent = editing ? "Sichern" : "Hinzufügen";
+  $("asTemplate").parentElement.hidden = !!template;
   $("ocr").textContent = "Fotos, Screenshots, PDF, Word- oder Textdateien. Du kannst mehrere auswählen.";
   $("target").replaceChildren(...lists.map(l => new Option(l.name, l.id)), new Option("Neue Liste", ""));
   $("target").value = activeId || "";
   preview();
   $("recipe").showModal();
-  $("recipe").scrollTop = 0;
+  showStep(template && !editing ? 2 : 1);
 }
 
 // Gleiche offene Zutaten werden zusammengezählt
 async function addIngredients(listId, content) {
   const ref = collection(db, "lists", code, "listen", listId, "artikel");
   const existing = read(await getDocs(ref));
-  content.forEach(data => {
-    const same = existing.find(i => norm(i.name) === norm(data.name) && (i.checked || i.unit === data.unit));
+  content.reduce((all, data) => {
+    const same = all.find(i => alike(i.name, data.name) && (!i.amount === !data.amount) && (!data.amount || combine(i, data)));
+    if (same) Object.assign(same, combine(same, data)); else all.push({ ...data });
+    return all;
+  }, []).forEach(data => {
+    const similar = existing.filter(i => alike(i.name, data.name));
+    const same = similar.find(i => !i.checked && (!i.amount || !data.amount || combine(i, data))) || similar.find(i => i.checked);
     if (!same) addDoc(ref, { ...data, checked: false, createdAt: Date.now() });
     else if (same.checked) updateDoc(doc(ref, same.id), { ...data, checked: false });
-    else updateDoc(doc(ref, same.id), { amount: (same.amount || 0) + (data.amount || 0) || null });
+    else if (data.amount) updateDoc(doc(ref, same.id), combine(same, data));
   });
 }
 
 $("recipeBtn").onclick = () => openRecipe();
-$("recipeClose").onclick = () => $("recipe").close();
+$("recipeClose").onclick = () => step === 2 ? showStep(1) : $("recipe").close();
 $("base").oninput = $("recipeText").oninput = preview;
 $("less").onclick = () => { persons = Math.max(1, persons - 1); preview(); };
 $("more").onclick = () => { persons++; preview(); };
@@ -1242,6 +1388,11 @@ $("recipeAdd").onclick = () => {
     else addDoc(col("vorlagen"), data);
     if (editing === SAMPLE) setDoc(doc(db, "lists", code), { hideSample: true }, { merge: true });
     return $("recipe").close();
+  }
+  if (step === 1) {
+    if (ingredients().length) showStep(2);
+    else $("ocr").textContent = "Wähle ein Foto oder trage mindestens eine Zutat ein.";
+    return;
   }
   const groups = new Map();
   scaled().forEach(i => {
@@ -1268,16 +1419,14 @@ $("panel").onclick = event => { if (event.target === $("panel") && event.clientY
 addEventListener("unhandledrejection", event => { if (event.reason?.code) onError(event.reason); });
 
 // Bildschirm anlassen
+const awakeOn = () => localStorage.getItem("awake") === "1";
 async function keepAwake() {
   try {
-    if ($("awake").checked && document.visibilityState === "visible") lock = await navigator.wakeLock.request("screen");
+    if (awakeOn() && document.visibilityState === "visible") lock = await navigator.wakeLock.request("screen");
     else await lock?.release();
   } catch {}
 }
 if ("wakeLock" in navigator) {
-  $("awakeBox").hidden = false;
-  $("awake").checked = localStorage.getItem("awake") === "1";
-  $("awake").onchange = () => { localStorage.setItem("awake", $("awake").checked ? "1" : ""); keepAwake(); };
   document.addEventListener("visibilitychange", keepAwake);
   keepAwake();
 }
@@ -1291,20 +1440,16 @@ if (!/iPhone|iPad|iPod/.test(navigator.userAgent) && !(navigator.platform === "M
 // Darstellung: Automatisch folgt der Einstellung des Handys
 const THEMES = [["", "auto", "Automatisch"], ["light", "sun", "Hell"], ["dark", "moon", "Dunkel"]];
 const theme = () => localStorage.getItem("theme") || "";
-const showThemeIcon = () => $("themeBtn").replaceChildren(icon(THEMES.find(t => t[0] === theme())[1]));
-$("themeBtn").onclick = () => openPanel("Darstellung", THEMES.map(([value, symbol, text]) => {
+const showThemes = () => openPanel("Darstellung", THEMES.map(([value, symbol, text]) => {
   const b = menuBtn(symbol, text, () => {
     if (value) localStorage.setItem("theme", value); else localStorage.removeItem("theme");
     applyTheme();
-    showThemeIcon();
-    $("themeBtn").onclick();
+    showThemes();
   });
   b.ariaPressed = value === theme();
   if (value === theme()) { const mark = icon("check"); mark.classList.add("check"); b.append(mark); }
   return b;
 }));
-showThemeIcon();
-
 const showNetwork = () => $("status").textContent = navigator.onLine ? "Wird mit allen geteilt" : "Offline, Änderungen werden später übertragen";
 addEventListener("online", showNetwork);
 addEventListener("offline", showNetwork);
