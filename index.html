@@ -122,7 +122,7 @@ input.switch:checked::before{transform:translateX(20px)}
 .edit .line input{text-align:right}
 .edit .unit{width:100px;flex:none}
 .links{display:flex;justify-content:space-between;gap:8px;padding:2px 16px}
-.links button{white-space:nowrap;padding:0;font-size:15px}
+.links button{white-space:nowrap;padding:0 10px;margin:0 -10px;font-size:15px}
 #chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 calc(-1*var(--side));padding:0 var(--side)}
 #chips::-webkit-scrollbar{display:none}
 .chip{flex:none;display:inline-flex;background:var(--card);border-radius:22px}
@@ -165,7 +165,8 @@ dialog::backdrop{background:#0006}
 .head{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--bg);padding:14px 4px 10px}
 .head h3{font-size:17px;font-weight:600;overflow-wrap:anywhere}
 #panel .head h3{font-size:20px}
-.head button{flex:none}
+.head button{flex:none;padding:0 12px;margin:0 -12px;border-radius:14px}
+.sheet:focus{outline:0}
 .head .strong{font-weight:600}
 #dlg{width:min(88vw,340px);margin:18vh auto auto;border-radius:28px;padding:22px 16px 16px;background:var(--card)}
 #dlg h3{text-align:center;font-size:17px;margin-bottom:14px}
@@ -220,7 +221,7 @@ textarea{display:block;width:100%;padding:12px 16px;resize:vertical}
     <button id="refresh" class="round" data-icon="refresh" aria-label="Aktualisieren"></button>
     <button id="menuBtn" class="round" data-icon="more" aria-label="Menü"></button>
   </div>
-  <div class="sub"><span id="status" role="status"></span><small>v2.6.0</small></div>
+  <div class="sub"><span id="status" role="status"></span><small>v2.6.1</small></div>
   <nav id="tabs" aria-label="Listen"></nav>
 </header>
 <main>
@@ -267,8 +268,8 @@ textarea{display:block;width:100%;padding:12px 16px;resize:vertical}
     <div class="row"><button value="ok" class="primary">Sichern</button><button value="cancel">Abbrechen</button></div>
   </form>
 </dialog>
-<dialog id="panel" class="sheet"></dialog>
-<dialog id="editor" class="sheet" aria-labelledby="editorTitle">
+<dialog id="panel" class="sheet" tabindex="-1"></dialog>
+<dialog id="editor" class="sheet" tabindex="-1" aria-labelledby="editorTitle">
   <form id="editForm" autocomplete="off">
     <div class="head"><button type="button" id="editCancel">Abbrechen</button><h3 id="editorTitle">Artikel</h3><button class="strong">Sichern</button></div>
     <div class="group edit">
@@ -279,7 +280,7 @@ textarea{display:block;width:100%;padding:12px 16px;resize:vertical}
     </div>
   </form>
 </dialog>
-<dialog id="recipe" class="sheet" aria-labelledby="recipeTitle">
+<dialog id="recipe" class="sheet" tabindex="-1" aria-labelledby="recipeTitle">
   <div class="head"><button id="recipeClose">Abbrechen</button><h3 id="recipeTitle"></h3><button id="recipeAdd" class="strong"></button></div>
   <label class="file s1 addonly"><i data-icon="camera"></i>Foto, Screenshot, Datei<input id="photo" type="file" accept="image/*,application/pdf,.pdf,.docx,.txt,.md,.html,.htm" multiple hidden></label>
   <small id="ocr" class="s1 addonly" role="status"></small>
@@ -824,7 +825,7 @@ function edit(item) {
   $("eUnit").value = item.unit || "Stk.";
   $("eCat").value = item.category || "";
   $("eNote").value = item.note || "";
-  $("editor").showModal();
+  openSheet("editor");
 }
 $("editCancel").onclick = () => $("editor").close();
 $("editForm").onsubmit = event => {
@@ -897,12 +898,18 @@ function ask(title, value, done, scope = false) {
   $("dlg").showModal();
 }
 
+// Fokus auf das Fenster selbst, sonst umrahmt iOS sofort den ersten Knopf
+function openSheet(id) {
+  $(id).showModal();
+  $(id).focus({ preventScroll: true });
+}
+
 function openPanel(title, nodes, close = "Fertig") {
   const top = $("panel").open && $("panel").firstChild?.textContent.startsWith(title) ? $("panel").scrollTop : 0;
   $("panel").replaceChildren(
     el("div", { className: "head" }, el("h3", { textContent: title }), btn(close, () => $("panel").close(), "strong")),
     el("div", { className: "group menu" }, ...nodes));
-  if (!$("panel").open) $("panel").showModal();
+  if (!$("panel").open) openSheet("panel");
   $("panel").scrollTop = top;
 }
 
@@ -1528,7 +1535,7 @@ function openRecipe(template, change) {
   $("target").replaceChildren(...lists.map(l => new Option(l.name + (isOwn(l.id) ? " (privat)" : ""), l.id)), new Option("Neue Liste", ""));
   $("target").value = activeId || "";
   preview();
-  $("recipe").showModal();
+  openSheet("recipe");
   showStep(template && !editing ? 2 : 1);
 }
 
