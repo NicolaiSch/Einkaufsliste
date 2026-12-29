@@ -126,7 +126,9 @@ input.switch:checked::before{transform:translateX(20px)}
 #chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 calc(-1*var(--side));padding:0 var(--side)}
 #chips::-webkit-scrollbar{display:none}
 .chip{flex:none;display:inline-flex;background:var(--card);border-radius:22px}
-.chip button{padding:0 4px 0 16px;color:var(--ink);white-space:nowrap}
+.chip button{padding:0 4px 0 16px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:min(60vw,300px)}
+.chip button.fav{flex:none;max-width:none}
+#recipeMsg{color:var(--red);margin:0 16px 14px}
 .chip button.fav{padding:0 14px 0 8px;color:var(--red)}
 .chip svg{width:18px;height:18px}
 .chip.on button:first-child{color:var(--muted)}
@@ -148,6 +150,7 @@ svg.pic{stroke:none}
 .seg input{font-size:16px;position:absolute;opacity:0;width:1px;height:1px}
 .seg label:has(input:checked){box-shadow:inset 0 0 0 2.5px var(--tint);font-weight:600}
 .seg label:has(input:focus-visible){outline:3px solid var(--tint);outline-offset:2px}
+#tabs .label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:min(52vw,260px)}
 #tabs .count{margin-left:7px;font-weight:600;opacity:.8;font-variant-numeric:tabular-nums}
 .flash .slide{animation:flash 1.2s}
 @keyframes flash{0%,40%{background:color-mix(in srgb,var(--tint) 28%,var(--card))}}
@@ -221,7 +224,7 @@ textarea{display:block;width:100%;padding:12px 16px;resize:vertical}
     <button id="refresh" class="round" data-icon="refresh" aria-label="Aktualisieren"></button>
     <button id="menuBtn" class="round" data-icon="more" aria-label="Menü"></button>
   </div>
-  <div class="sub"><span id="status" role="status"></span><small>v2.6.1</small></div>
+  <div class="sub"><span id="status" role="status"></span><small>v2.7.0</small></div>
   <nav id="tabs" aria-label="Listen"></nav>
 </header>
 <main>
@@ -259,13 +262,13 @@ textarea{display:block;width:100%;padding:12px 16px;resize:vertical}
 <dialog id="dlg" aria-labelledby="dlgTitle">
   <form method="dialog">
     <h3 id="dlgTitle"></h3>
-    <input id="listName" maxlength="40" aria-label="Name">
+    <input id="listName" maxlength="40" aria-label="Name" placeholder="Name" required pattern=".*\S.*" title="Bitte einen Namen eingeben">
     <fieldset id="scope" class="seg" aria-label="Wer sieht die Liste?">
       <label><input type="radio" name="scope" value="all" checked><i data-icon="duo"></i>Für alle</label>
       <label><input type="radio" name="scope" value="own"><i data-icon="solo"></i>Nur für mich</label>
     </fieldset>
     <small id="scopeHint" hidden>Die Liste wird nur auf diesem Gerät gespeichert.</small>
-    <div class="row"><button value="ok" class="primary">Sichern</button><button value="cancel">Abbrechen</button></div>
+    <div class="row"><button value="ok" class="primary">Sichern</button><button value="cancel" formnovalidate>Abbrechen</button></div>
   </form>
 </dialog>
 <dialog id="panel" class="sheet" tabindex="-1"></dialog>
@@ -282,7 +285,7 @@ textarea{display:block;width:100%;padding:12px 16px;resize:vertical}
 </dialog>
 <dialog id="recipe" class="sheet" tabindex="-1" aria-labelledby="recipeTitle">
   <div class="head"><button id="recipeClose">Abbrechen</button><h3 id="recipeTitle"></h3><button id="recipeAdd" class="strong"></button></div>
-  <label class="file s1 addonly"><i data-icon="camera"></i>Foto, Screenshot, Datei<input id="photo" type="file" accept="image/*,application/pdf,.pdf,.docx,.txt,.md,.html,.htm" multiple hidden></label>
+  <label class="file s1 addonly"><i data-icon="camera"></i>Foto, Screenshot, Datei<input id="photo" type="file" accept="image/*,application/pdf,.pdf,.docx,.txt,.md,.csv,.html,.htm" multiple hidden></label>
   <small id="ocr" class="s1 addonly" role="status"></small>
   <div class="group s1">
     <input id="recipeName" placeholder="Name des Rezepts" aria-label="Name des Rezepts" maxlength="40">
@@ -294,6 +297,7 @@ textarea{display:block;width:100%;padding:12px 16px;resize:vertical}
     <label class="line addonly"><span>Alle Zutaten auf</span><select id="target"></select></label>
     <label class="line addonly"><span>Als Vorlage speichern</span><input id="asTemplate" type="checkbox" class="switch" role="switch"></label>
   </div>
+  <div id="recipeMsg" role="alert"></div>
   <ul id="preview" class="s2 addonly"></ul>
 </dialog>
 
@@ -393,8 +397,19 @@ function writeBatch() {
 }
 
 const CATS = ["Obst & Gemüse", "Brot & Backwaren", "Kühlregal", "Fleisch & Fisch", "Tiefkühl", "Vorräte", "Getränke", "Süßes & Snacks", "Drogerie", "Haushalt", "Sonstiges"];
+let NEW_RULES;
 // Automatische Kategorie: Die Reihenfolge dieser Regeln ist wichtig
 const GUESS = [
+  ...(NEW_RULES = [
+    ["Tiefkühl", /fischstäbchen|tiefgefroren|rahmspinat/],
+    ["Vorräte", /erdnussbutter|erdnussmus|nutella|nougatcreme|püree|kloßteig|knödel|brotaufstrich|sonnenblumenöl/],
+    ["Obst & Gemüse", /melone|nektarine|mandarine|clementine|aprikose|dattel|feige(n|$)|granatapfel|papaya|rhabarber|(^|\s)pak choi|mangold|chicor[ée]e|rote bete/],
+    ["Kühlregal", /(kartoffel|nudel|eier|fleisch|kraut|wurst)salat|sojajoghurt/],
+    ["Fleisch & Fisch", /aufschnitt|mortadella|frikadelle|bulette|würstchen|matjes|hering/],
+    ["Getränke", /(^|\s)(sekt|prosecco|wodka|vodka|gin|rum|whisky|whiskey|likör|fanta|sprite|spezi|energydrink|espresso|kakao|aperol|amaretto)(\s|$)/],
+    ["Haushalt", /(^|\s)(schnitt)?blumen(\s|$|strauß|erde)|kerze(n|$)|(katzen|hunde)(futter|streu|snack)|glühbirne|streichhölzer|feuerzeug/],
+    ["Süßes & Snacks", /cracker|salzstange|marzipan|lakritz|waffel|löffelbiskuit/]
+  ]),
   ["Tiefkühl", /tiefkühl|^tk |pizza|pommes|eiscreme|speiseeis|(^|\s)eis$/],
   ["Drogerie", /shampoo|zahn|duschgel|seife|deo|windel|rasier|tampon|taschentüch|sonnencreme/],
   ["Haushalt", /papier|küchenrolle|spülmittel|spülmaschine|waschmittel|müllbeutel|folie|schwamm|reiniger|batterie|filter/],
@@ -408,8 +423,8 @@ const GUESS = [
 ];
 const UNIT = Object.fromEntries(Object.entries({
   "Stk.": "x stk stück stücke", g: "g gr gramm", kg: "kg kilo kilogramm", ml: "ml milliliter", l: "l liter", "Pck.": "pck pkg pk packung packungen päckchen pack beutel tüte",
-  Dose: "dose dosen", Bund: "bund", EL: "el esslöffel", TL: "tl teelöffel", Prise: "prise prisen msp messerspitze", Becher: "becher", Glas: "glas gläser", Tasse: "tasse tassen",
-  Zehe: "zehe zehen", Scheibe: "scheibe scheiben", "Würfel": "würfel", Stange: "stange stangen", Zweig: "zweig zweige", Kugel: "kugel kugeln", Flasche: "flasche flaschen", cl: "cl", dl: "dl"
+  Dose: "dose dosen", Bund: "bund", EL: "el esslöffel tbsp tablespoon tablespoons", TL: "tl teelöffel tsp teaspoon teaspoons", Prise: "prise prisen msp messerspitze", Becher: "becher", Glas: "glas gläser", Tasse: "tasse tassen cup cups",
+  Zehe: "zehe zehen", Scheibe: "scheibe scheiben", "Würfel": "würfel", Stange: "stange stangen", Zweig: "zweig zweige", Kugel: "kugel kugeln", Flasche: "flasche flaschen", cl: "cl", dl: "dl", oz: "oz ounce ounces", lb: "lb lbs pound pounds"
 }).flatMap(([unit, words]) => words.split(" ").map(word => [word, unit])));
 const UNITS = `(${Object.keys(UNIT).sort((a, b) => b.length - a.length).join("|")})`;
 const SIZE = "(?:(?:gestr\\.?|geh\\.?|gehäufte?r?|gestrichene?r?|große?r?s?|kleine?r?s?)\\s+)?";
@@ -478,22 +493,42 @@ const stripTemplate = ({ id, own, ...data }) => data;
 const strip = ({ id, ...data }) => data;
 const norm = name => name.trim().toLowerCase();
 const key = name => "a-" + encodeURIComponent(norm(name));
-const num = value => parseFloat(String(value).replace(",", ".")) || null;
+// 1.500 = tausendfünfhundert, 1,5 und 1.5 = eineinhalb, nur Zahlen über 0
+const num = value => {
+  let text = String(value ?? "").trim();
+  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(text)) text = text.replace(/\./g, "");
+  const n = parseFloat(text.replace(",", "."));
+  return n > 0 && n < 1e6 ? n : null;
+};
+// Mengenfeld lesen, auch 1/2 und 1 ½. Ungültiges wird am Feld gemeldet.
+function readAmount(id) {
+  const field = $(id), text = field.value.trim(), plain = withFractions(text);
+  const value = /^\d+(\.\d{3})*([.,]\d+)?$/.test(plain) ? num(plain) : null;
+  field.setCustomValidity(text && !value ? "Bitte eine Zahl über 0 eingeben, z. B. 2 oder 1,5." : "");
+  return field.reportValidity() ? { value } : null;
+}
 // Obst und Gemüse aus der Dose steht bei den Vorräten
 const guessFor = (name, unit) => { const cat = guess(name); return unit === "Dose" && cat === "Obst & Gemüse" ? "Vorräte" : cat; };
-const guess = name => known.get(key(name))?.category || GUESS.find(([, rule]) => rule.test(norm(name)))?.[0] || "Sonstiges";
+const guess = name => {
+  const learned = known.get(key(name)), match = rules => rules.find(([, rule]) => rule.test(norm(name)))?.[0];
+  if (learned?.manual) return learned.category;
+  return match(NEW_RULES) || (learned?.category !== "Sonstiges" && learned?.category) || match(GUESS) || "Sonstiges";
+};
 // Mehrzahl der Einheiten: 3 Dosen, 2 Flaschen
 const PLURAL = { Dose: "Dosen", Flasche: "Flaschen", Zehe: "Zehen", Scheibe: "Scheiben", Stange: "Stangen", Zweig: "Zweige", Kugel: "Kugeln", Tasse: "Tassen", Glas: "Gläser", Prise: "Prisen" };
 const unitText = ({ amount, unit }) => amount > 1 && PLURAL[unit] || unit;
 
 // Gleicher Artikel trotz Einzahl/Mehrzahl: Zwiebel = Zwiebeln, Apfel = Äpfel
 const fold = name => norm(name).replace(/ä/g, "a").replace(/ö/g, "o").replace(/ü/g, "u").replace(/ß/g, "ss");
+const DIFFERENT = new Set(["kohle", "reise", "rinde", "küche", "küchen"]);
 function alike(a, b) {
+  if (norm(a) !== norm(b) && (DIFFERENT.has(norm(a)) || DIFFERENT.has(norm(b)))) return false;
   const [short, long] = [fold(a), fold(b)].sort((x, y) => x.length - y.length);
   if (short === long) return true;
-  if (!long.startsWith(short) || (short === "kohl" && long === "kohle")) return false;
+  if (!long.startsWith(short)) return false;
   const rest = long.slice(short.length);
-  return short.length > 2 ? ["e", "n", "en", "er", "s"].includes(rest) : short === "ei" && rest === "er";
+  if (rest === "er") return /(^|\s)(ei|brett|kind)$/.test(short) || [a, b].some(n => /[äöü]/.test(norm(n)) && fold(n) === long); // Ei/Eier, Buch/Bücher, aber nicht Toast/Toaster
+  return short.length > 2 && ["e", "n", "s"].includes(rest);
 }
 // Mengen addieren, auch g + kg und ml + l
 function combine(a, b) {
@@ -506,12 +541,22 @@ function combine(a, b) {
   }
   return null;
 }
+// Zwei Einträge zu einem machen: Mengen addieren, Notizen behalten. null = passt nicht zusammen
+const joinNotes = (a, b) => !b || a === b ? a || "" : a ? `${a}, ${b}`.slice(0, 80) : b;
+function fuse(a, b) {
+  const total = a.amount || b.amount ? combine(a, b) : { amount: null, unit: a.unit };
+  return total && { ...total, note: joinNotes(a.note, b.note) };
+}
 const activeList = () => lists.find(l => l.id === activeId);
 
 let problem = "";
+const ERRORS = {
+  "not-found": "Das wurde inzwischen von jemandem gelöscht.", unavailable: "Keine Verbindung zur Datenbank.",
+  "resource-exhausted": "Das kostenlose Tageslimit von Firebase ist erreicht. Morgen geht es weiter."
+};
 function onError(error) {
   console.error(error);
-  problem = error.code === "permission-denied" ? "Speichern nicht erlaubt. Prüfe die Firestore-Regeln." : error.name === "QuotaExceededError" ? "Der Speicher auf diesem Gerät ist voll." : "Fehler: " + (error.code || error.message);
+  problem = ERRORS[error.code] || (error.code === "permission-denied" ? "Speichern nicht erlaubt. Prüfe die Firestore-Regeln." : error.name === "QuotaExceededError" ? "Der Speicher auf diesem Gerät ist voll." : "Speichern hat nicht geklappt (" + (error.code || error.message) + ").");
   showNetwork();
   setTimeout(() => { problem = ""; showNetwork(); }, 10000);
 }
@@ -526,6 +571,7 @@ function onDenied(error) {
 // Gemeinsame und private Daten getrennt laden und zusammenführen
 const parts = { shared: { lists: [], known: [], templates: [] }, own: { lists: [], known: [], templates: [] } };
 let sharedReady = false, ownReady = false;
+let openName = "", leaving = null; // leaving: Liste, die man gerade selbst löscht
 function merge() {
   known = new Map([...parts.shared.known, ...parts.own.known].map(k => [k.id, k]));
   templates = [...parts.shared.templates, ...parts.own.templates.map(t => ({ ...t, own: true }))];
@@ -537,6 +583,9 @@ function merge() {
   if (!found && wanted && !ownReady) return; // zuletzt offene Liste könnte privat sein
   loaded = true;
   watchCounts();
+  if (found) openName = found.name;
+  else if (activeId && leaving !== activeId) toast(`„${openName}“ gibt es nicht mehr. Jemand hat die Liste gelöscht oder privat gemacht.`);
+  if (!found) leaving = null;
   const next = (found || lists[0])?.id || null;
   if (next !== activeId || !next) select(next); else { renderTabs(); render(); }
 }
@@ -565,7 +614,6 @@ function select(id) {
   items = [];
   favorites = new Map();
   if (id) localStorage.setItem("list", id);
-  resetForm();
   renderTabs();
   render();
   if (id) stopItems = onSnapshot(byAge(itemsRef()), snap => { items = read(snap); render(); }, onError);
@@ -581,11 +629,13 @@ function watchCounts() {
     snap => { counts.set(l.id, snap.docs.length); renderTabs(); }, onError)));
 }
 
+let shownTab = null;
 function renderTabs() {
   const left = $("tabs").scrollLeft;
   $("tabs").replaceChildren(
     ...lists.map(l => {
       const n = counts.get(l.id), b = btn(l.name, () => select(l.id), l.id === activeId ? "active" : "", n ? `${l.name}, ${n} offen` : l.name);
+      b.replaceChildren(el("span", { className: "label", textContent: l.name }));
       if (l.id === activeId) b.ariaCurrent = "true";
       b.prepend(who(isOwn(l.id)));
       b.ariaLabel += isOwn(l.id) ? ", nur für mich" : ", für alle";
@@ -595,6 +645,12 @@ function renderTabs() {
     btn("+ Neue Liste", () => ask("Neue Liste", "", createList, true), "new")
   );
   $("tabs").scrollLeft = left;
+  const active = $("tabs").querySelector(".active");
+  if (active && shownTab !== activeId) {
+    shownTab = activeId;
+    const box = active.getBoundingClientRect(), bar = $("tabs").getBoundingClientRect();
+    if (box.left < bar.left + 16 || box.right > bar.right - 16) $("tabs").scrollLeft += box.left - bar.left - (bar.width - box.width) / 2;
+  }
   showNetwork();
 }
 
@@ -744,12 +800,13 @@ function toggleFav({ name, amount = null, unit = "Stk.", category = "", note = "
 function showMove(item) {
   const others = lists.filter(l => l.id !== activeId);
   const from = doc(itemsRef(), item.id), data = strip(item);
-  openPanel(`„${item.name}“ verschieben`, others.length ? others.map(l => menuBtn(isOwn(l.id) ? "solo" : "duo", l.name, () => {
+  openPanel(`„${item.name}“ verschieben`, others.length ? others.map(l => menuBtn(isOwn(l.id) ? "solo" : "duo", l.name, async () => {
     $("panel").close();
-    const to = doc(sub(l.id, "artikel"), item.id);
-    const shift = (a, b) => { const batch = writeBatch(db); batch.set(b, data); batch.delete(a); batch.commit().catch(onError); };
-    shift(from, to);
-    toast(`Nach „${l.name}“ verschoben.`, "Rückgängig", () => shift(to, from));
+    const target = sub(l.id, "artikel"), there = read(await getDocs(target)).find(i => !i.checked && !item.checked && alike(i.name, item.name) && fuse(i, item));
+    const to = doc(target, there?.id || item.id), run = fill => { const batch = writeBatch(db); fill(batch); batch.commit().catch(onError); };
+    run(batch => { batch.set(to, there ? { ...strip(there), ...fuse(there, item) } : data); batch.delete(from); });
+    toast(there ? `In „${l.name}“ mit „${there.name}“ zusammengefasst.` : `Nach „${l.name}“ verschoben.`, "Rückgängig",
+      () => run(batch => { batch.set(from, data); if (there) batch.set(to, strip(there)); else batch.delete(to); }));
   })) : [el("div", { className: "line" }, "Lege zuerst eine zweite Liste an.")]);
 }
 
@@ -775,7 +832,11 @@ function render() {
     .sort((a, b) => a.on - b.on || a.name.localeCompare(b.name, "de")) : [];
   $("chips").replaceChildren(...favs.map(({ id, on, ...data }) => {
     return el("span", { className: on ? "chip on" : "chip" },
-      btn(`${on ? "✓" : "+"} ${data.name}`, () => addItem(data)),
+      btn(`${on ? "✓" : "+"} ${data.name}`, () => {
+        if (!on) return addItem(data);
+        if (data.amount) toast(`„${data.name}“ steht schon auf der Liste.`, `+ ${data.amount.toLocaleString("de-DE")} ${unitText(data)}`, () => addItem(data));
+        else toast(`„${data.name}“ steht schon auf der Liste.`);
+      }),
       iconBtn("heart", () => toggleFav(data), `${data.name} aus Favoriten entfernen`, "fav"));
   }));
   const fresh = flashId && document.querySelector(`#open li[data-id="${flashId}"]`);
@@ -817,32 +878,68 @@ function followKeyboard() {
 }
 if (window.visualViewport) ["resize", "scroll"].forEach(type => visualViewport.addEventListener(type, followKeyboard));
 
-let editRef = null;
+let editItem = null, catChosen = false;
 function edit(item) {
-  editRef = doc(itemsRef(), item.id);
+  editItem = item;
+  catChosen = false;
   $("eName").value = item.name;
   $("eAmount").value = item.amount ? String(item.amount).replace(".", ",") : "";
+  $("eAmount").setCustomValidity("");
   $("eUnit").value = item.unit || "Stk.";
-  $("eCat").value = item.category || "";
+  $("eCat").value = item.category || guessFor(item.name, item.unit);
   $("eNote").value = item.note || "";
   openSheet("editor");
 }
+// Kategorie folgt dem neuen Namen, solange sie nicht selbst gewählt wurde
+$("eCat").onchange = () => catChosen = true;
+$("eName").oninput = () => { if (!catChosen && !alike($("eName").value, editItem.name)) $("eCat").value = guessFor($("eName").value, $("eUnit").value); };
 $("editCancel").onclick = () => $("editor").close();
 $("editForm").onsubmit = event => {
   event.preventDefault();
-  const name = $("eName").value.trim();
-  if (!name) return;
-  const data = { name, amount: num($("eAmount").value), unit: $("eUnit").value, category: $("eCat").value || guess(name), note: $("eNote").value.trim() };
-  updateDoc(editRef, data);
-  setDoc(doc(col("history", isOwn()), key(name)), { ...data, count: increment(0) }, { merge: true });
+  const name = $("eName").value.trim(), field = readAmount("eAmount"), old = editItem;
+  if (!name || !field) return;
+  const data = { name, amount: field.value, unit: $("eUnit").value, category: $("eCat").value || guessFor(name, $("eUnit").value), note: $("eNote").value.trim() };
   $("editor").close();
+  // Nur Geändertes speichern, damit Änderungen anderer erhalten bleiben
+  const changes = {};
+  if (name !== old.name) changes.name = name;
+  if (data.amount !== (old.amount || null) || (data.amount && data.unit !== old.unit)) Object.assign(changes, { amount: data.amount, unit: data.unit });
+  if (data.category !== old.category) changes.category = data.category;
+  if (data.note !== (old.note || "")) changes.note = data.note;
+  if (!Object.keys(changes).length) return;
+  const now = items.find(i => i.id === old.id);
+  if (!now) return toast(`„${old.name}“ wurde inzwischen gelöscht.`, "Neu anlegen", () => addItem(data, true));
+  learn(data, 0, catChosen);
+  const ref = doc(itemsRef(), old.id), result = { ...strip(now), ...changes };
+  // Herz zieht mit um
+  const favorite = favorites.get(key(old.name));
+  const renamed = name !== old.name, twin = renamed && !now.checked && items.find(i => i.id !== old.id && !i.checked && alike(i.name, name) && fuse(i, result));
+  const batch = writeBatch(db);
+  if (renamed && favorite && !items.some(i => i.id !== old.id && norm(i.name) === norm(old.name))) {
+    batch.delete(doc(favRef(), key(old.name)));
+    batch.set(doc(favRef(), key(name)), { ...strip(favorite), name, category: data.category });
+  }
+  if (twin) {
+    batch.update(doc(itemsRef(), twin.id), fuse(twin, result));
+    batch.delete(ref);
+  } else batch.update(ref, changes);
+  batch.commit().catch(onError);
+  if (twin) toast(`Mit „${twin.name}“ zusammengefasst.`, "Rückgängig", () => {
+    const back = writeBatch(db);
+    back.set(doc(itemsRef(), twin.id), strip(twin));
+    back.set(ref, strip(now));
+    back.commit().catch(onError);
+  });
 };
 
 // Schnelleingabe: "500 g Hackfleisch" oder "Hackfleisch 500 g"
+const CONVERT = { cl: [10, "ml"], dl: [100, "ml"], oz: [28, "g"], lb: [454, "g"] };
 function parse(text) {
   const result = (name, amount, word) => {
     const unit = UNIT[word?.toLowerCase()] || "Stk.";
-    return unit === "cl" || unit === "dl" ? { name, amount: num(amount) * (unit === "cl" ? 10 : 100), unit: "ml" } : { name, amount: num(amount), unit };
+    const [factor, metric] = CONVERT[unit] || [1, unit];
+    name = name.replace(/^of\s+/i, "");
+    return { name, amount: num(amount) && Math.round(num(amount) * factor * 1000) / 1000, unit: metric };
   };
   let m = text.match(new RegExp(`^(\\d+(?:[.,]\\d+)?)(?:\\s*${SIZE}${UNITS}\\.?)?\\s+(.+)$`, "i"));
   if (m) return result(m[3], m[1], m[2]);
@@ -851,12 +948,12 @@ function parse(text) {
   return { name: text };
 }
 
-function addItem(data, force) {
+function addItem(data, force, manual = false) {
   const same = items.find(i => !i.checked && alike(i.name, data.name)) || items.find(i => i.checked && alike(i.name, data.name));
   if (same && !same.checked && !force) {
-    const total = data.amount && combine(same, data), ref = doc(itemsRef(), same.id);
-    if (!total) return toast(`„${same.name}“ steht schon auf der Liste.`, "Trotzdem hinzufügen", () => addItem(data, true));
-    const before = { amount: same.amount ?? null, unit: same.unit };
+    const total = data.amount && fuse(same, data), ref = doc(itemsRef(), same.id);
+    if (!total) return toast(`„${same.name}“ steht schon auf der Liste.`, "Trotzdem hinzufügen", () => addItem(data, true, manual));
+    const before = { amount: same.amount ?? null, unit: same.unit, note: same.note || "" };
     flashId = same.id;
     updateDoc(ref, total);
     return toast(`„${same.name}“: jetzt ${total.amount.toLocaleString("de-DE")} ${unitText(total)}.`, "Rückgängig", () => updateDoc(ref, before));
@@ -865,26 +962,36 @@ function addItem(data, force) {
   flashId = ref.id;
   staying.delete(ref.id);
   setDoc(ref, { ...data, checked: false, createdAt: same?.checked ? same.createdAt : Date.now() });
-  setDoc(doc(col("history", isOwn()), key(data.name)), { ...data, count: increment(1) }, { merge: true });
+  learn(data, 1, manual);
 }
+// Artikel merken. Selbst gewählte Kategorien haben Vorrang vor den Regeln
+const learn = (data, count, manual) => setDoc(doc(col("history", isOwn()), key(data.name)), { ...data, count: increment(count), ...(manual && { manual: true }) }, { merge: true });
 
+// Mehrere Löschungen kurz nacheinander lassen sich gemeinsam zurückholen
+let removed = [];
 function remove(pairs, message, after) {
-  const write = action => {
+  const all = after ? pairs : [...removed, ...pairs];
+  const write = (which, action) => {
     const batch = writeBatch(db);
-    pairs.forEach(([ref, data]) => action(batch, ref, data));
-    batch.commit().catch(onError);
+    which.forEach(([ref, data]) => action(batch, ref, data));
+    return batch.commit();
   };
-  write((batch, ref) => batch.delete(ref));
-  toast(message, "Rückgängig", () => { write((batch, ref, data) => batch.set(ref, data)); after?.(); });
+  write(pairs, (batch, ref) => batch.delete(ref)).catch(error => { onError(error); toast("Löschen hat nicht geklappt. Der Eintrag ist noch da."); });
+  toast(!after && removed.length ? `${all.length} Artikel gelöscht.` : message, "Rückgängig", () => {
+    write(all, (batch, ref, data) => batch.set(ref, data)).catch(onError);
+    after?.();
+  });
+  removed = after ? [] : all;
 }
 
 function toast(message, action, run, checks = []) {
   recent = checks;
+  removed = [];
   $("toast").dataset.kind = checks.length ? "check" : "";
-  $("toast").replaceChildren(el("span", { textContent: message }), btn(action, () => { $("toast").hidden = true; recent = []; run(); }));
+  $("toast").replaceChildren(el("span", { textContent: message }), ...(action ? [btn(action, () => { $("toast").hidden = true; recent = []; removed = []; run(); })] : []));
   $("toast").hidden = false;
   clearTimeout(timer);
-  timer = setTimeout(() => { $("toast").hidden = true; recent = []; }, 6000);
+  timer = setTimeout(() => { $("toast").hidden = true; recent = []; removed = []; }, 6000);
 }
 
 function ask(title, value, done, scope = false) {
@@ -975,9 +1082,11 @@ function showTemplates() {
       btn("Hinzufügen", () => {
         $("panel").close();
         if (t.servings) return openRecipe(t);
+        const allThere = t.items.every(i => items.some(x => !x.checked && alike(x.name, i.name)));
         t.items
           .filter(i => !items.some(x => !x.checked && alike(x.name, i.name)))
           .forEach(i => addItem({ ...i, category: i.category || guess(i.name) }));
+        toast(allThere ? "Alle Artikel stehen schon auf der Liste." : "Vorlage hinzugefügt.");
       }, "pill"),
       iconBtn("edit", () => { $("panel").close(); openRecipe(t, true); }, "Vorlage anpassen"),
       iconBtn("trash", () => { $("panel").close(); deleteTemplate(t); }, "Vorlage löschen"))),
@@ -1007,26 +1116,42 @@ function deleteTemplate(t) {
   toast(`Vorlage „${t.name}“ gelöscht.`, "Rückgängig", () => hide(false));
 }
 
-for (const id of ["unit", "eUnit"]) $(id).append(...[...new Set(Object.values(UNIT))].filter(u => u !== "cl" && u !== "dl").map(u => new Option(u)));
+for (const id of ["unit", "eUnit"]) $(id).append(...[...new Set(Object.values(UNIT))].filter(u => !CONVERT[u]).map(u => new Option(u)));
 for (const id of ["cat", "eCat"]) $(id).append(new Option("Automatisch", ""), ...CATS.map(c => new Option(c)));
+
+// "500 g Mehl", "½ Gurke", "Kiwi 3" oder mehrere: "Milch, Brot, Butter"
+function readEntry(text) {
+  if (/^7\s?up\b/i.test(text)) return { name: text };
+  const tail = text.match(/^(\p{L}[\p{L}\s-]*?)\s+(\d{1,2})$/u);
+  if (tail && Number(tail[2]) > 0 && Number(tail[2]) <= 20 && !/\b(omega|vitamin|typ|type|nr|größe|stufe)$/i.test(tail[1])) return { name: tail[1], amount: Number(tail[2]) };
+  const parsed = parseLine(text);
+  return parsed.name ? parsed : { name: text };
+}
+function splitEntry(text) {
+  const pieces = text.split(/,\s+|;\s*|\n/).map(t => t.trim()).filter(Boolean);
+  const isItem = piece => {
+    const { name, amount } = readEntry(piece);
+    return name.split(/\s+/).length <= 3 && !/^(gehackt|gerieben|geschält|fein|grob|frisch)/i.test(name) && (amount || guess(name) !== "Sonstiges" || /^\p{Lu}/u.test(name));
+  };
+  return pieces.length > 1 && pieces.every(isItem) ? pieces : [text];
+}
 
 $("form").onsubmit = event => {
   event.preventDefault();
-  const typed = $("name").value.trim();
-  if (!typed) return;
-  const amount = num($("amount").value);
-  const parsed = amount ? { name: typed } : parse(typed);
-  const data = {
-    name: parsed.name,
-    amount: amount ?? parsed.amount ?? null,
-    unit: parsed.unit || $("unit").value,
-    category: $("cat").value || guessFor(parsed.name, parsed.unit || $("unit").value),
-    note: $("note").value.trim()
-  };
-  addItem(data);
+  const typed = $("name").value.trim(), field = readAmount("amount");
+  if (!typed || !field) return;
+  const parts = field.value ? [typed] : splitEntry(typed), cat = $("cat").value, note = $("note").value.trim();
+  $("toast").hidden = true;
+  parts.forEach(part => {
+    const parsed = field.value ? { name: part, amount: field.value, unit: $("unit").value } : readEntry(part);
+    const unit = parsed.unit || $("unit").value;
+    addItem({ name: parsed.name, amount: parsed.amount ?? null, unit, category: cat || guessFor(parsed.name, unit), note }, false, !!cat);
+  });
+  if (parts.length > 1 && $("toast").hidden) toast(`${parts.length} Artikel hinzugefügt.`);
   resetForm();
   $("name").focus();
 };
+$("amount").oninput = $("eAmount").oninput = event => event.target.setCustomValidity("");
 
 $("detailBtn").onclick = () => showDetails($("details").hidden);
 $("cartBtn").onclick = () => { localStorage.setItem("cart", localStorage.getItem("cart") === "1" ? "" : "1"); render(); };
@@ -1050,7 +1175,8 @@ $("clear").onclick = () => {
 function deleteList() {
   const list = activeList(), own = isOwn(list.id);
   if (!confirm(`Liste „${list.name}“ mit allen Artikeln löschen?`)) return;
-  remove([...items.map(pair), [listDoc(list.id), strip(list)]], `Liste „${list.name}“ gelöscht.`, () => { if (own) ownIds.add(list.id); parts[own ? "own" : "shared"].lists.push(list); select(list.id); });
+  leaving = list.id;
+  remove([...items.map(pair), ...[...favorites.values()].map(f => [doc(favRef(), f.id), strip(f)]), [listDoc(list.id), strip(list)]], `Liste „${list.name}“ gelöscht.`, () => { if (own) ownIds.add(list.id); parts[own ? "own" : "shared"].lists.push(list); select(list.id); });
 }
 
 function renameList() {
@@ -1086,30 +1212,33 @@ const picks = new Map(); // abweichende Zielliste je Zutat
 const asText = i => [i.amount && String(i.amount).replace(".", ","), i.amount && unitText(i), i.name].filter(Boolean).join(" ");
 
 const FRACTIONS = { "½": "0,5", "¼": "0,25", "¾": "0,75", "⅓": "0,33", "⅔": "0,67", "⅛": "0,125", "1/2": "0,5", "1/4": "0,25", "3/4": "0,75", "1/3": "0,33", "2/3": "0,67", "1/8": "0,125" };
+const withFractions = text => text
+  .replace(/[½¼¾⅓⅔⅛]|\b(?:1\/[2348]|[23]\/[34])(?!\d)/g, f => FRACTIONS[f] ? ` ${FRACTIONS[f]} ` : f)
+  .replace(/(\d)\s+0,(\d)/, "$1,$2").replace(/\s+/g, " ").trim();
 function parseLine(line) {
-  return parse(line
-    .replace(/[½¼¾⅓⅔⅛]|\b(?:1\/[2348]|[23]\/[34])(?!\d)/g, f => FRACTIONS[f] ? ` ${FRACTIONS[f]} ` : f)
-    .replace(/(\d)\s+0,(\d)/, "$1,$2")
+  return parse(withFractions(line)
     .replace(/(\d)\.(\d{3})(?!\d)/g, "$1$2")
     .replace(/^\s*(?:ca\.?|circa|etwa)\s+(?=\d)/i, "")
     .replace(/(\d+(?:,\d+)?)\s*(?:[-–]|bis)\s*(\d+(?:,\d+)?)/, "$2")
-    .replace(/^[^\p{L}\d]+/u, "")
+    .replace(/^[^\p{L}\d<\p{Extended_Pictographic}]+/u, "")
     .replace(/\s+/g, " ")
     .trim());
 }
 
 // ---- Zutaten erkennen (Fotos, Screenshots, PDF, Word, Text) ----
 // Anleitungen, Zeiten, Nährwerte und Bedienelemente aussortieren
-const STOP = /zubereit|anleitung|zutaten|rezept|personen|portion|minute|stunde|\bmin\b|\bstd\b|°|\bgrad\b|\bofen\b|backofen|kcal|\bkj\b|kalorien|brennwert|nährwert|kohlenhydrate|ballaststoff|schwierigkeit|www\.|https?:|kommentar|bewertung|sterne\b|warenkorb|einkaufsliste|drucken|\bteilen\b|speichern|anmelden|cookie|\bschritte?\b|arbeitszeit|gesamtzeit|\b\d+\s*cm\b/i;
+const STOP = /zubereit|anleitung|zutaten|ingredients|\brezepte?\b|personen|portion|\bminuten?\b|\bstunden?\b|\bminutes?\b|\bhours?\b|\bservings?\b|instructions|directions|\bmin\b|\bstd\b|°|\bgrad\b|\bofen\b|\bbackofen\b(?!-)|kcal|\bkj\b|kalorien|brennwert|nährwert|kohlenhydrate|ballaststoff|schwierigkeit|www\.|https?:|kommentar|bewertung|sterne\b|warenkorb|einkaufsliste|drucken|\bteilen\b|speichern|anmelden|cookie|\bschritte?\b|arbeitszeit|gesamtzeit|\b\d+\s*cm\b/i;
 // Nur klein geschrieben, damit „1 kg Braten“ erhalten bleibt
 const VERBS = /(^|\s)(ab|an|auf|aus|ein|unter|ver|zer|vor|zu|er|an|dar|hin|be)?(schneiden|kochen|braten|backen|hitzen|rühren|mischen|mengen|kneten|geben|gießen|lassen|servieren|heizen|streuen|würfeln|hacken|schälen|waschen|putzen|legen|stellen|heben|schlagen|pressen|reiben|dünsten|köcheln|garen|ruhen|gehen|nehmen|machen|bringen|füllen|streichen|schmecken|würzen|löschen|tropfen|kleinern|teilen|wird|werden|dann|danach|anschließend|bis|sobald)(?=[\s.,;]|$)/;
 const PREP = /^(aus der |a\. ?d\. ?)?(dose|glas|packung|beutel|tk|bio)$|\bgr(öße|\.|\b)|gehackt|gewürfelt|geschnitten|gerieben|gepresst|geschält|geputzt|gewaschen|entkernt|entsteint|halbiert|geviertelt|geschmolzen|zimmerwarm|raumtemperatur|weiche?\b|kalte?\b|warme?\b|abgetropft|zerdrückt|gehobelt|gezupft|in (feinen? |dünnen? |grobe[nr]? |kleinen? )?(scheiben|würfel|ringe|streifen|stücke)|\bfein|\bgrob|nach (belieben|geschmack|bedarf|wunsch)|\bzum\b|\bzur\b|\bfür\b|\boder\b|etwas|evtl|optional|ersatzweise|alternativ|z\. ?b\.|\bca\b|\bà\b|\d/i;
-const HEAD = /^\W*zutaten/i, END = /^\W*(zubereitung|anleitung|so geht|nährwert|und so geht|schritt 1|arbeitsschritte)/i;
+const HEAD = /^\W*(zutaten|ingredients)/i, END = /^\W*(zubereitung|instructions|directions|method|anleitung|so geht|nährwert|und so geht|schritt 1|arbeitsschritte)/i;
 const plausible = line => /\p{L}{2}/u.test(line) && !STOP.test(line) && !/:\s*$|^\s*(für\s|\d+\.\s)/i.test(line) && line.trim().split(/\s+/).length <= 8;
 
+const GLYPHS = { "1/2": "½", "1/4": "¼", "3/4": "¾", "1/3": "⅓", "2/3": "⅔", "1/8": "⅛" };
 // Typische Lesefehler der Texterkennung
 function fixLine(text) {
-  return text.replace(/[.…_]{3,}/g, " ")
+  return text.replace(/(^|[^\d\/])([123]\/[2348])(?![\d\/])/g, (all, before, f) => GLYPHS[f] ? before + GLYPHS[f] : all)
+    .replace(/[.…_]{3,}/g, " ")
     .replace(/\s*\d+[.,]\d{2}\s*€.*$/, "")
     .trim()
     .replace(/^[^\p{L}\d½¼¾⅓⅔⅛%|]+/u, "")
@@ -1141,7 +1270,8 @@ const AMOUNT_ONLY = new RegExp(`^(ca\\.?\\s*)?[\\d½¼¾⅓⅔⅛][\\d\\s.,/½¼
 
 function toItem(line, trusted) {
   const words = line.split(/\s+/).length;
-  if (!plausible(line) || VERBS.test(line) || (words > 5 && /[.!?]$/.test(line))) return null;
+  const bare = line.replace(/\s*\([^)]*\)/g, ""); // Klammern wie „(2 cm)“ sollen die Zutat nicht ausschließen
+  if (!plausible(bare) || VERBS.test(bare) || (words > 5 && /[.!?]$/.test(line))) return null;
   if (/^(fett|eiweiß|protein|davon)\b.*\d\s*g$/i.test(line)) return null;
   const tail = line.match(/^(\p{L}[\p{L}\s-]+?):?\s+(\d{1,3})$/u);
   const parsed = tail ? { name: tail[1], amount: num(tail[2]) } : parseLine(line.replace(/:\s/, " "));
@@ -1239,7 +1369,7 @@ function split(text) {
 const unique = found => [...new Map(found.map(i => [asText(i).toLowerCase(), i])).values()];
 
 function findServings(text) {
-  const m = text.match(/(\d{1,2})\s*(?:[-–]\s*\d+\s*)?(?:personen|person|portionen|portion|pers\b|port\b)/i) || text.match(/(?:personen|portionen)\D{0,3}(\d{1,2})\b/i);
+  const m = text.match(/(\d{1,2})\s*(?:[-–]\s*\d+\s*)?(?:personen|person|portionen|portion|pers\b|port\b)/i) || text.match(/(?:personen|portionen|serves|servings)\D{0,3}(\d{1,2})\b/i) || text.match(/(\d{1,2})\s*servings/i);
   return m && Number(m[1]) || null;
 }
 
@@ -1396,6 +1526,21 @@ function readHtml(html) {
   return page.body.textContent;
 }
 
+// Ältere Dateien sind oft nicht in UTF-8 gespeichert
+async function readText(file) {
+  const bytes = await file.arrayBuffer();
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { return new TextDecoder("windows-1252").decode(bytes); }
+}
+// Tabelle: aus jeder Zeile „Menge Einheit Zutat“ machen
+function readCsv(text) {
+  const mark = [";", "\t", ","].find(m => text.includes(m)) || ";";
+  return text.split(/\r?\n/).map(line => {
+    const cells = line.split(mark).map(c => c.trim().replace(/^"|"$/g, "")).filter(Boolean);
+    if (cells.every(c => /^(zutat|artikel|name|produkt|menge|anzahl|einheit|notiz|kategorie)(en|e|s)?$/i.test(c))) return "";
+    const rank = c => /^[\d½¼¾]/.test(c) ? 0 : UNIT[c.toLowerCase().replace(/\.$/, "")] ? 1 : 2;
+    return cells.sort((a, b) => rank(a) - rank(b)).join(" ");
+  }).join("\n");
+}
 const textLines = text => text.split(/\r?\n/).map(line => ({ text: line }));
 
 let job = 0;
@@ -1419,8 +1564,9 @@ async function readFiles(files) {
       let pages;
       if (file.type === "application/pdf" || name.endsWith(".pdf")) pages = await readPdf(file, getWorker);
       else if (name.endsWith(".docx")) pages = [textLines(await readDocx(file))];
-      else if (/\.html?$/.test(name) || file.type === "text/html") pages = [textLines(readHtml(await file.text()))];
-      else if (/\.(txt|md|csv)$/.test(name) || file.type.startsWith("text/")) pages = [textLines(await file.text())];
+      else if (/\.html?$/.test(name) || file.type === "text/html") pages = [textLines(readHtml(await readText(file)))];
+      else if (/\.(csv|tsv)$/.test(name)) pages = [textLines(readCsv(await readText(file)))];
+      else if (/\.(txt|md)$/.test(name) || file.type.startsWith("text/")) pages = [textLines(await readText(file))];
       else pages = [await readImage(await loadImage(file), await getWorker())];
       pages.forEach(lines => {
         servings ??= findServings(lines.map(l => l.text).join("\n"));
@@ -1467,8 +1613,9 @@ $("recipe").addEventListener("paste", event => {
   preview();
 });
 
+// Was im Textfeld steht, zählt vollständig. Nur Überschriften wie „Für den Teig:“ entfallen
 const ingredients = () => $("recipeText").value.split("\n")
-  .filter(editing ? line => line.trim() : plausible)
+  .filter(line => /\p{L}/u.test(line) && !/:\s*$/.test(line))
   .map(line => {
     const { name, amount = null, unit = "Stk." } = parseLine(line);
     return { name: name.slice(0, 80), amount, unit };
@@ -1515,8 +1662,15 @@ function showStep(n) {
   $("recipeTitle").textContent = editing ? (editing.id ? "Vorlage anpassen" : "Neue Vorlage") : n === 1 ? "Zutaten" : "Mengen";
   $("recipeClose").textContent = n === 2 ? "Zurück" : "Abbrechen";
   $("recipeAdd").textContent = editing ? "Sichern" : n === 1 ? "Weiter" : "Hinzufügen";
+  $("recipeMsg").textContent = "";
   if (n === 2) preview();
   box.scrollTop = 0;
+}
+
+let recipeStart = "";
+const recipeInput = () => $("recipeName").value + "\n" + $("recipeText").value;
+function closeRecipe() {
+  if (recipeInput() === recipeStart || confirm("Eingaben verwerfen?")) $("recipe").close();
 }
 
 function openRecipe(template, change) {
@@ -1535,6 +1689,7 @@ function openRecipe(template, change) {
   $("target").replaceChildren(...lists.map(l => new Option(l.name + (isOwn(l.id) ? " (privat)" : ""), l.id)), new Option("Neue Liste", ""));
   $("target").value = activeId || "";
   preview();
+  recipeStart = recipeInput();
   openSheet("recipe");
   showStep(template && !editing ? 2 : 1);
 }
@@ -1552,12 +1707,13 @@ async function addIngredients(listId, content) {
     const same = similar.find(i => !i.checked && (!i.amount || !data.amount || combine(i, data))) || similar.find(i => i.checked);
     if (!same) addDoc(ref, { ...data, checked: false, createdAt: Date.now() });
     else if (same.checked) updateDoc(doc(ref, same.id), { ...data, checked: false });
-    else if (data.amount) updateDoc(doc(ref, same.id), combine(same, data));
+    else if (data.amount) updateDoc(doc(ref, same.id), fuse(same, data));
   });
 }
 
 $("recipeBtn").onclick = () => openRecipe();
-$("recipeClose").onclick = () => step === 2 ? showStep(1) : $("recipe").close();
+$("recipeClose").onclick = () => step === 2 ? showStep(1) : closeRecipe();
+$("recipe").addEventListener("cancel", event => { event.preventDefault(); if (step === 2) showStep(1); else closeRecipe(); });
 $("base").oninput = $("recipeText").oninput = preview;
 $("less").onclick = () => { persons = Math.max(1, persons - 1); preview(); };
 $("more").onclick = () => { persons++; preview(); };
@@ -1584,7 +1740,7 @@ $("recipeAdd").onclick = () => {
     const target = picks.get(norm(i.name)) ?? $("target").value;
     if (target !== "-") groups.set(target, [...(groups.get(target) || []), i]);
   });
-  if (!groups.size) return;
+  if (!groups.size) return $("recipeMsg").textContent = "Wähle für mindestens eine Zutat eine Liste.";
   if ($("asTemplate").checked) addDoc(col("vorlagen", [...groups.keys()].every(id => id && isOwn(id))), { name, servings: base, items: ingredients(), createdAt: Date.now() });
   if (groups.has("")) {
     groups.set(createList(name, false), groups.get(""));
@@ -1599,7 +1755,7 @@ $("refresh").onclick = () => location.replace(location.pathname + "?t=" + Date.n
 
 // Tipp neben ein Fenster schließt es (nicht beim Rezept, damit keine Eingaben verloren gehen)
 $("panel").onclick = event => { if (event.target === $("panel") && event.clientY < $("panel").getBoundingClientRect().top) $("panel").close(); };
-addEventListener("unhandledrejection", event => { if (event.reason?.code || event.reason?.name === "QuotaExceededError") onError(event.reason); });
+addEventListener("unhandledrejection", event => { if (event.reason?.code || event.reason?.name === "QuotaExceededError") { event.preventDefault(); onError(event.reason); } });
 
 // Bildschirm anlassen
 const awakeOn = () => localStorage.getItem("awake") === "1";
@@ -1638,8 +1794,12 @@ addEventListener("online", showNetwork);
 addEventListener("offline", showNetwork);
 showNetwork();
 
-$("gate").onsubmit = event => { event.preventDefault(); start($("code").value); };
-const saved = decodeURIComponent(location.hash.slice(1)) || localStorage.getItem("code");
+$("gate").onsubmit = event => { event.preventDefault(); if ($("code").value.trim()) start($("code").value); };
+function codeFromLink() {
+  const raw = location.hash.slice(1);
+  try { return decodeURIComponent(raw).trim(); } catch { return raw; }
+}
+const saved = codeFromLink() || localStorage.getItem("code");
 if (saved) start(saved); else $("gate").hidden = false;
 </script>
 </body>
