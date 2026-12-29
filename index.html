@@ -135,6 +135,19 @@ input.switch:checked::before{transform:translateX(20px)}
 #cartBtn{display:flex;align-items:center;gap:6px;width:100%;margin-top:18px;padding:0 16px;font-size:15px;font-weight:600;color:var(--muted)}
 #cartBtn svg{width:18px;height:18px;margin-left:auto;transition:transform .2s}
 #cartBtn[aria-expanded=true] svg{transform:rotate(180deg)}
+#tabs button:not(.new){display:flex;align-items:center;padding-left:12px}
+.who{flex:none;display:grid;place-items:center;height:26px;min-width:26px;margin-right:8px;padding:0 3px;border-radius:13px}
+.active .who{background:#fffd}
+svg.pic{stroke:none}
+.who svg,.seg svg{width:auto;height:20px}
+.menu .who{margin:0;padding:0}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;border:0}
+.seg label{position:relative;display:grid;justify-items:center;gap:6px;padding:12px 4px 10px;border-radius:14px;background:var(--bg);font-size:15px;cursor:pointer}
+.seg svg{height:34px}
+#scopeHint{text-align:center;margin-top:10px}
+.seg input{font-size:16px;position:absolute;opacity:0;width:1px;height:1px}
+.seg label:has(input:checked){box-shadow:inset 0 0 0 2.5px var(--tint);font-weight:600}
+.seg label:has(input:focus-visible){outline:3px solid var(--tint);outline-offset:2px}
 #tabs .count{margin-left:7px;font-weight:600;opacity:.8;font-variant-numeric:tabular-nums}
 .flash .slide{animation:flash 1.2s}
 @keyframes flash{0%,40%{background:color-mix(in srgb,var(--tint) 28%,var(--card))}}
@@ -207,7 +220,7 @@ textarea{display:block;width:100%;padding:12px 16px;resize:vertical}
     <button id="refresh" class="round" data-icon="refresh" aria-label="Aktualisieren"></button>
     <button id="menuBtn" class="round" data-icon="more" aria-label="Menü"></button>
   </div>
-  <div class="sub"><span id="status" role="status"></span><small>v2.4.0</small></div>
+  <div class="sub"><span id="status" role="status"></span><small>v2.6.0</small></div>
   <nav id="tabs" aria-label="Listen"></nav>
 </header>
 <main>
@@ -246,6 +259,11 @@ textarea{display:block;width:100%;padding:12px 16px;resize:vertical}
   <form method="dialog">
     <h3 id="dlgTitle"></h3>
     <input id="listName" maxlength="40" aria-label="Name">
+    <fieldset id="scope" class="seg" aria-label="Wer sieht die Liste?">
+      <label><input type="radio" name="scope" value="all" checked><i data-icon="duo"></i>Für alle</label>
+      <label><input type="radio" name="scope" value="own"><i data-icon="solo"></i>Nur für mich</label>
+    </fieldset>
+    <small id="scopeHint" hidden>Die Liste wird nur auf diesem Gerät gespeichert.</small>
     <div class="row"><button value="ok" class="primary">Sichern</button><button value="cancel">Abbrechen</button></div>
   </form>
 </dialog>
@@ -280,7 +298,7 @@ textarea{display:block;width:100%;padding:12px 16px;resize:vertical}
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, addDoc, setDoc, updateDoc, onSnapshot, query, orderBy, limit, increment, writeBatch, getDocs, deleteDoc, where } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
+import * as fs from "https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyD0XDRS9rUVXx3f_kRHfK20vWdXb7MhiqY",
@@ -290,9 +308,88 @@ const firebaseConfig = {
   messagingSenderId: "940497517388",
   appId: "1:940497517388:web:e95a6cb0b7e66e5f2f2de9"
 };
-const db = initializeFirestore(initializeApp(firebaseConfig), {
-  localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+const app = initializeApp(firebaseConfig);
+const db = fs.initializeFirestore(app, {
+  localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() })
 });
+
+// ---- Privater Speicher ----
+// Alles unter "private/..." bleibt auf diesem Gerät und wird nie an Firebase geschickt.
+// Die Funktionen heißen wie bei Firestore und entscheiden anhand des Pfads, wohin gespeichert wird.
+const local = {
+  data: new Map(), watchers: new Set(),
+  load() { try { this.data = new Map(Object.entries(JSON.parse(localStorage.getItem("private") || "{}"))); } catch (error) { console.error(error); } },
+  write(changes) { // [Pfad, Inhalt oder null zum Löschen]
+    const next = new Map(this.data);
+    changes.forEach(([path, value]) => value ? next.set(path, value) : next.delete(path));
+    localStorage.setItem("private", JSON.stringify(Object.fromEntries(next)));
+    this.data = next;
+    this.notify();
+  },
+  notify() { this.watchers.forEach(run => queueMicrotask(() => this.watchers.has(run) && run())); },
+  snap(ref) { const value = this.data.get(ref.path); return { id: ref.id, data: () => value && structuredClone(value) }; },
+  list(ref) {
+    let docs = [...this.data.keys()].filter(path => path.startsWith(ref.path + "/") && !path.slice(ref.path.length + 1).includes("/")).map(path => this.snap({ path, id: path.split("/").pop() }));
+    for (const c of ref.rules || []) {
+      if (c.type === "where") docs = docs.filter(d => d.data()[c.field] === c.value);
+      if (c.type === "order") docs.sort((a, b) => (a.data()[c.field] - b.data()[c.field]) * (c.dir === "desc" ? -1 : 1));
+      if (c.type === "limit") docs = docs.slice(0, c.max);
+    }
+    return { docs };
+  }
+};
+local.load();
+addEventListener("storage", event => { if (event.key === "private") { local.load(); local.notify(); } });
+
+class Plus { constructor(n) { this.n = n; } }
+const increment = n => new Plus(n);
+const forCloud = data => Object.fromEntries(Object.entries(data).map(([k, v]) => [k, v instanceof Plus ? fs.increment(v.n) : v]));
+const forLocal = (old, data) => ({ ...old, ...Object.fromEntries(Object.entries(data).map(([k, v]) => [k, v instanceof Plus ? (old?.[k] || 0) + v.n : v])) });
+
+const collection = (base, ...path) => path[0] === "private" ? { local: true, path: path.join("/") } : fs.collection(base, ...path);
+function doc(base, ...path) {
+  if (!base.local && path[0] !== "private") return fs.doc(base, ...path);
+  const id = path.length ? path.at(-1) : crypto.randomUUID();
+  return { local: true, id, path: [base.path, ...(path.length ? path : [id])].filter(Boolean).join("/") };
+}
+const where = (field, op, value) => ({ type: "where", field, value, cloud: fs.where(field, op, value) });
+const orderBy = (field, dir = "asc") => ({ type: "order", field, dir, cloud: fs.orderBy(field, dir) });
+const limit = max => ({ type: "limit", max, cloud: fs.limit(max) });
+const query = (ref, ...rules) => ref.local ? { ...ref, rules } : fs.query(ref, ...rules.map(r => r.cloud));
+function onSnapshot(ref, next, fail) {
+  if (!ref.local) return fs.onSnapshot(ref, next, fail);
+  const run = () => next(local.list(ref));
+  local.watchers.add(run);
+  queueMicrotask(() => local.watchers.has(run) && run());
+  return () => local.watchers.delete(run);
+}
+const getDocs = async ref => ref.local ? local.list(ref) : fs.getDocs(ref);
+const setDoc = async (ref, data, options) => ref.local ? local.write([[ref.path, forLocal(options?.merge ? local.data.get(ref.path) : null, data)]]) : fs.setDoc(ref, forCloud(data), options || {});
+const updateDoc = async (ref, data) => {
+  if (!ref.local) return fs.updateDoc(ref, data);
+  if (local.data.has(ref.path)) local.write([[ref.path, forLocal(local.data.get(ref.path), data)]]);
+};
+const deleteDoc = async ref => ref.local ? local.write([[ref.path, null]]) : fs.deleteDoc(ref);
+const addDoc = async (ref, data) => ref.local ? setDoc(doc(ref), data) : fs.addDoc(ref, data);
+function writeBatch() {
+  const cloud = fs.writeBatch(db), changes = new Map();
+  let remote = false;
+  const add = (ref, value, run) => { if (ref.local) changes.set(ref.path, value); else { remote = true; run(); } };
+  return {
+    set: (ref, data) => add(ref, data, () => cloud.set(ref, data)),
+    update: (ref, data) => add(ref, ref.local && { ...(changes.get(ref.path) || local.data.get(ref.path)), ...data }, () => cloud.update(ref, data)),
+    delete: ref => add(ref, null, () => cloud.delete(ref)),
+    async commit() {
+      const before = [...changes.keys()].map(path => [path, local.data.get(path) || null]);
+      if (changes.size) local.write([...changes]); // schlägt das fehl, wird auch online nichts geändert
+      if (!remote) return;
+      try { await cloud.commit(); } catch (error) {
+        if (before.length) local.write(before); // online abgelehnt: Gerät wieder wie vorher
+        throw error;
+      }
+    }
+  };
+}
 
 const CATS = ["Obst & Gemüse", "Brot & Backwaren", "Kühlregal", "Fleisch & Fisch", "Tiefkühl", "Vorräte", "Getränke", "Süßes & Snacks", "Drogerie", "Haushalt", "Sonstiges"];
 // Automatische Kategorie: Die Reihenfolge dieser Regeln ist wichtig
@@ -337,7 +434,15 @@ const ICONS = {
   sliders: "M4 8h9M19 8h1M4 16h1M11 16h9M16 10.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM8 18.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
   more: "M5 12h.01M12 12h.01M19 12h.01", move: "M4 9h15M15 5l4 4M20 15H5M9 19l-4-4", plus: "M12 5v14M5 12h14", grip: "M5 8h14M5 12h14M5 16h14", up: "M6 15l6-6 6 6", down: "M6 9l6 6 6-6", list: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"
 };
+// Avocado allein = nur für mich, Lauch und Avocado = für alle
+const AVOCADO = '<path d="M12 2.5c3 0 4 3 4.7 5.7.7 2.6 2.8 4 2.8 7.3 0 3.7-3.4 6-7.5 6s-7.5-2.3-7.5-6c0-3.300 2.100-4.700 2.800-7.300C8 5.500 9 2.500 12 2.500z" fill="#3c8444"/><path d="M12 4.800c1.800 0 2.500 2.300 3 4.400.7 2.700 2.500 3.900 2.500 6.300 0 2.600-2.500 4.200-5.500 4.200s-5.500-1.600-5.500-4.200c0-2.400 1.800-3.600 2.500-6.300.5-2.100 1.200-4.400 3-4.400z" fill="#dcee8e"/><circle cx="12" cy="15.300" r="2.900" fill="#94592f"/><circle cx="10.300" cy="9.700" r=".95" fill="#2a2118"/><circle cx="13.700" cy="9.700" r=".95" fill="#2a2118"/>';
+const LEEK = '<path d="M3.300 10C1.500 7 .8 4.500 1 2.500 3.200 3.500 4.600 5.500 5 8M8.700 10c1.800-3 2.500-5.500 2.300-7.500C8.800 3.500 7.400 5.500 7 8" fill="#2f8a46"/><path d="M4.200 10C3.700 6 4.500 3 6 1c1.500 2 2.300 5 1.800 9z" fill="#57b75c"/><path d="M3 9h6v10.500a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="#fffef2" stroke="#8ccc5e" stroke-width=".9"/><path d="M3 9h6v2.500H3z" fill="#8ccc5e"/><circle cx="4.800" cy="14.500" r=".85" fill="#2a2118"/><circle cx="7.200" cy="14.500" r=".85" fill="#2a2118"/>';
 function icon(name) {
+  if (name === "solo" || name === "duo") {
+    const box = document.createElement("template");
+    box.innerHTML = name === "solo" ? `<svg class="pic" viewBox="3.5 1 17 22" aria-hidden="true">${AVOCADO}</svg>` : `<svg class="pic" viewBox="0 0 28 23" aria-hidden="true">${LEEK}<g transform="translate(7.500 0)">${AVOCADO}</g></svg>`;
+    return box.content.firstChild;
+  }
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), path = document.createElementNS(svg.namespaceURI, "path");
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("aria-hidden", "true");
@@ -346,6 +451,7 @@ function icon(name) {
   svg.append(path);
   return svg;
 }
+const who = own => el("span", { className: "who", title: own ? "Nur für mich" : "Für alle" }, icon(own ? "solo" : "duo"));
 // Knopf nur mit Symbol bzw. Menüzeile mit Symbol und Text
 const iconBtn = (name, onclick, label, className = "icon") => { const b = btn("", onclick, className, label); b.append(icon(name)); return b; };
 const menuBtn = (name, text, onclick, className = "") => { const b = btn("", onclick, className, text); b.append(icon(name), text); return b; };
@@ -355,12 +461,19 @@ let code, lists = [], items = [], templates = [], known = new Map(), settings = 
 // Reihenfolge je Liste (= Laden)
 const orderOf = () => [...new Set([...(activeList()?.order || settings.order || []).filter(c => CATS.includes(c)), ...CATS])];
 let activeId = null, loaded = false, stopItems, stopFavs, onName, timer, lock;
-const favRef = () => collection(db, "lists", code, "listen", activeId, "favoriten");
+// Gemeinsame Daten liegen online unter lists/<Code>, private nur auf dem Gerät unter private
+const ownIds = new Set(); // private Listen
+const root = own => own ? ["private"] : ["lists", code];
+const isOwn = (id = activeId) => ownIds.has(id);
+const listDoc = id => doc(db, ...root(isOwn(id)), "listen", id);
+const sub = (id, name) => collection(db, ...root(isOwn(id)), "listen", id, name);
+const favRef = () => sub(activeId, "favoriten");
 
-const col = name => collection(db, "lists", code, name);
-const itemsRef = () => collection(db, "lists", code, "listen", activeId, "artikel");
+const col = (name, own = false) => collection(db, ...root(own), name);
+const itemsRef = () => sub(activeId, "artikel");
 const byAge = ref => query(ref, orderBy("createdAt"));
 const read = snap => snap.docs.map(d => ({ id: d.id, ...d.data() }));
+const stripTemplate = ({ id, own, ...data }) => data;
 const strip = ({ id, ...data }) => data;
 const norm = name => name.trim().toLowerCase();
 const key = name => "a-" + encodeURIComponent(norm(name));
@@ -394,32 +507,54 @@ function combine(a, b) {
 }
 const activeList = () => lists.find(l => l.id === activeId);
 
+let problem = "";
 function onError(error) {
-  if (error.code === "permission-denied") {
-    localStorage.removeItem("code");
-    alert("Kein Zugriff. Prüfe den Zugangscode und die Firestore-Regeln.");
-    location.href = location.pathname;
-  } else $("status").textContent = "Fehler: " + error.code;
+  console.error(error);
+  problem = error.code === "permission-denied" ? "Speichern nicht erlaubt. Prüfe die Firestore-Regeln." : error.name === "QuotaExceededError" ? "Der Speicher auf diesem Gerät ist voll." : "Fehler: " + (error.code || error.message);
+  showNetwork();
+  setTimeout(() => { problem = ""; showNetwork(); }, 10000);
+}
+// Nur wenn die gemeinsamen Listen gesperrt sind, stimmt der Zugangscode nicht
+function onDenied(error) {
+  if (error.code !== "permission-denied") return onError(error);
+  localStorage.removeItem("code");
+  alert("Kein Zugriff. Prüfe den Zugangscode und die Firestore-Regeln.");
+  location.href = location.pathname;
+}
+
+// Gemeinsame und private Daten getrennt laden und zusammenführen
+const parts = { shared: { lists: [], known: [], templates: [] }, own: { lists: [], known: [], templates: [] } };
+let sharedReady = false, ownReady = false;
+function merge() {
+  known = new Map([...parts.shared.known, ...parts.own.known].map(k => [k.id, k]));
+  templates = [...parts.shared.templates, ...parts.own.templates.map(t => ({ ...t, own: true }))];
+  ownIds.clear();
+  parts.own.lists.forEach(l => ownIds.add(l.id));
+  lists = [...parts.shared.lists, ...parts.own.lists].sort((a, b) => a.createdAt - b.createdAt);
+  if (!sharedReady) return;
+  const wanted = activeId || localStorage.getItem("list"), found = lists.find(l => l.id === wanted);
+  if (!found && wanted && !ownReady) return; // zuletzt offene Liste könnte privat sein
+  loaded = true;
+  watchCounts();
+  const next = (found || lists[0])?.id || null;
+  if (next !== activeId || !next) select(next); else { renderTabs(); render(); }
+}
+function listen(own, onFail) {
+  const part = own ? parts.own : parts.shared, set = (name, after) => snap => { part[name] = read(snap); after?.(); merge(); };
+  return [
+    onSnapshot(query(col("history", own), orderBy("count", "desc"), limit(200)), set("known"), onFail),
+    onSnapshot(byAge(col("vorlagen", own)), set("templates"), onFail),
+    onSnapshot(byAge(col("listen", own)), set("lists", () => { if (own) ownReady = true; else sharedReady = true; }), onFail)
+  ];
 }
 
 function start(value) {
   code = value.split("#").pop().replaceAll("/", "").trim();
   localStorage.setItem("code", code);
   $("gate").hidden = true;
-  onSnapshot(doc(db, "lists", code), snap => { settings = snap.data() || {}; render(); }, onError);
-  onSnapshot(query(col("history"), orderBy("count", "desc"), limit(200)), snap => {
-    known = new Map(read(snap).map(k => [k.id, k]));
-    render();
-  }, onError);
-  onSnapshot(byAge(col("vorlagen")), snap => templates = read(snap), onError);
-  onSnapshot(byAge(col("listen")), snap => {
-    lists = read(snap);
-    loaded = true;
-    watchCounts();
-    const wanted = activeId || localStorage.getItem("list");
-    const next = (lists.find(l => l.id === wanted) || lists[0])?.id || null;
-    if (next !== activeId || !next) select(next); else { renderTabs(); render(); }
-  }, onError);
+  onSnapshot(doc(db, "lists", code), snap => { settings = snap.data() || {}; render(); }, onDenied);
+  listen(true, onError);
+  listen(false, onDenied);
 }
 
 function select(id) {
@@ -441,7 +576,7 @@ const counts = new Map(), countStops = new Map();
 function watchCounts() {
   for (const [id, stop] of countStops) if (!lists.some(l => l.id === id)) { stop(); countStops.delete(id); counts.delete(id); }
   lists.filter(l => !countStops.has(l.id)).forEach(l => countStops.set(l.id, onSnapshot(
-    query(collection(db, "lists", code, "listen", l.id, "artikel"), where("checked", "==", false)),
+    query(sub(l.id, "artikel"), where("checked", "==", false)),
     snap => { counts.set(l.id, snap.docs.length); renderTabs(); }, onError)));
 }
 
@@ -451,16 +586,54 @@ function renderTabs() {
     ...lists.map(l => {
       const n = counts.get(l.id), b = btn(l.name, () => select(l.id), l.id === activeId ? "active" : "", n ? `${l.name}, ${n} offen` : l.name);
       if (l.id === activeId) b.ariaCurrent = "true";
+      b.prepend(who(isOwn(l.id)));
+      b.ariaLabel += isOwn(l.id) ? ", nur für mich" : ", für alle";
       if (n) b.append(el("span", { className: "count", textContent: n }));
       return b;
     }),
-    btn("+ Neue Liste", () => ask("Neue Liste", "", name => {
-      const ref = doc(col("listen"));
-      setDoc(ref, { name, createdAt: Date.now() });
-      select(ref.id);
-    }), "new")
+    btn("+ Neue Liste", () => ask("Neue Liste", "", createList, true), "new")
   );
   $("tabs").scrollLeft = left;
+  showNetwork();
+}
+
+function createList(name, own) {
+  if (own) navigator.storage?.persist?.(); // Browser bitten, den Speicher nicht aufzuräumen
+  const ref = doc(col("listen", own)), data = { name, createdAt: Date.now() };
+  if (own) ownIds.add(ref.id);
+  setDoc(ref, data).catch(onError);
+  parts[own ? "own" : "shared"].lists.push({ id: ref.id, ...data });
+  lists.push({ id: ref.id, ...data });
+  select(ref.id);
+  return ref.id;
+}
+
+// Sichtbarkeit wechseln: Liste mit Artikeln und Favoriten umziehen
+async function changeScope() {
+  const list = activeList(), own = isOwn(list.id);
+  if (!confirm(own ? `„${list.name}“ für alle sichtbar machen?` : `„${list.name}“ privat machen? Die Liste verschwindet bei allen anderen und ist nur noch auf diesem Gerät gespeichert.`)) return;
+  const batch = writeBatch(db), target = [...root(!own), "listen", list.id];
+  for (const name of ["artikel", "favoriten"]) {
+    const from = sub(list.id, name);
+    (await getDocs(from)).docs.forEach(d => {
+      batch.set(doc(db, ...target, name, d.id), d.data());
+      batch.delete(doc(from, d.id));
+    });
+  }
+  const { id, ...data } = list;
+  batch.set(doc(db, ...target), data);
+  batch.delete(listDoc(id));
+  // Erst abmelden, dann umziehen, damit keine Ansicht auf den alten Ort zeigt
+  stopItems?.(); stopFavs?.();
+  countStops.get(id)?.(); countStops.delete(id);
+  const [from, to] = own ? [parts.own, parts.shared] : [parts.shared, parts.own];
+  from.lists = from.lists.filter(l => l.id !== id);
+  to.lists = [...to.lists, list];
+  if (own) ownIds.delete(id); else ownIds.add(id);
+  const done = batch.commit();
+  select(id);
+  merge();
+  done.catch(onError);
 }
 
 const pair = item => [doc(itemsRef(), item.id), strip(item)];
@@ -570,9 +743,9 @@ function toggleFav({ name, amount = null, unit = "Stk.", category = "", note = "
 function showMove(item) {
   const others = lists.filter(l => l.id !== activeId);
   const from = doc(itemsRef(), item.id), data = strip(item);
-  openPanel(`„${item.name}“ verschieben`, others.length ? others.map(l => menuBtn("list", l.name, () => {
+  openPanel(`„${item.name}“ verschieben`, others.length ? others.map(l => menuBtn(isOwn(l.id) ? "solo" : "duo", l.name, () => {
     $("panel").close();
-    const to = doc(db, "lists", code, "listen", l.id, "artikel", item.id);
+    const to = doc(sub(l.id, "artikel"), item.id);
     const shift = (a, b) => { const batch = writeBatch(db); batch.set(b, data); batch.delete(a); batch.commit().catch(onError); };
     shift(from, to);
     toast(`Nach „${l.name}“ verschoben.`, "Rückgängig", () => shift(to, from));
@@ -660,7 +833,7 @@ $("editForm").onsubmit = event => {
   if (!name) return;
   const data = { name, amount: num($("eAmount").value), unit: $("eUnit").value, category: $("eCat").value || guess(name), note: $("eNote").value.trim() };
   updateDoc(editRef, data);
-  setDoc(doc(col("history"), key(name)), { ...data, count: increment(0) }, { merge: true });
+  setDoc(doc(col("history", isOwn()), key(name)), { ...data, count: increment(0) }, { merge: true });
   $("editor").close();
 };
 
@@ -691,7 +864,7 @@ function addItem(data, force) {
   flashId = ref.id;
   staying.delete(ref.id);
   setDoc(ref, { ...data, checked: false, createdAt: same?.checked ? same.createdAt : Date.now() });
-  setDoc(doc(col("history"), key(data.name)), { ...data, count: increment(1) }, { merge: true });
+  setDoc(doc(col("history", isOwn()), key(data.name)), { ...data, count: increment(1) }, { merge: true });
 }
 
 function remove(pairs, message, after) {
@@ -713,9 +886,12 @@ function toast(message, action, run, checks = []) {
   timer = setTimeout(() => { $("toast").hidden = true; recent = []; }, 6000);
 }
 
-function ask(title, value, done) {
+function ask(title, value, done, scope = false) {
   $("dlgTitle").textContent = title;
   $("listName").value = value;
+  $("scope").hidden = !scope;
+  $("scope").querySelector("input").checked = true;
+  $("scopeHint").hidden = true;
   onName = done;
   $("dlg").returnValue = "";
   $("dlg").showModal();
@@ -779,7 +955,7 @@ function moveTo(i, j) {
   if (i !== j && j >= 0 && j < next.length) {
     next.splice(j, 0, ...next.splice(i, 1));
     activeList().order = next;
-    updateDoc(doc(col("listen"), activeId), { order: next });
+    updateDoc(listDoc(activeId), { order: next });
     render();
   }
   showOrder();
@@ -788,7 +964,7 @@ function moveTo(i, j) {
 function showTemplates() {
   openPanel("Vorlagen", [
     ...[...(settings.hideSample ? [] : [SAMPLE]), ...templates].map(t => el("div", { className: "line tpl" },
-      el("span", {}, t.name, el("small", { textContent: `${t.items.length} Artikel` })),
+      el("span", {}, t.name, el("small", { textContent: `${t.items.length} Artikel${t.own ? ", nur für mich" : ""}` })),
       btn("Hinzufügen", () => {
         $("panel").close();
         if (t.servings) return openRecipe(t);
@@ -805,20 +981,20 @@ function showTemplates() {
 // Neue Vorlage: aus einer Liste übernehmen oder selbst eintippen
 function newTemplate() {
   openPanel("Neue Vorlage", [
-    menuBtn("list", "Aus bestehender Liste", () => openPanel("Welche Liste?", lists.map(l => menuBtn("list", l.name, () => fromList(l))), "Abbrechen")),
+    menuBtn("list", "Aus bestehender Liste", () => openPanel("Welche Liste?", lists.map(l => menuBtn(isOwn(l.id) ? "solo" : "duo", l.name, () => fromList(l))), "Abbrechen")),
     menuBtn("edit", "Manuell eingeben", () => { $("panel").close(); openRecipe({ items: [] }, true); })
   ], "Abbrechen");
 }
 
 async function fromList(list) {
   $("panel").close();
-  const snap = await getDocs(byAge(collection(db, "lists", code, "listen", list.id, "artikel")));
+  const snap = await getDocs(byAge(sub(list.id, "artikel")));
   const content = read(snap).map(i => ({ name: i.name, amount: i.amount ?? null, unit: i.unit, category: i.category || guess(i.name), note: i.note || "" }));
-  openRecipe({ name: list.name, items: content }, true);
+  openRecipe({ name: list.name, items: content, own: isOwn(list.id) }, true);
 }
 
 function deleteTemplate(t) {
-  if (t !== SAMPLE) return remove([[doc(col("vorlagen"), t.id), strip(t)]], `Vorlage „${t.name}“ gelöscht.`);
+  if (t !== SAMPLE) return remove([[doc(col("vorlagen", !!t.own), t.id), stripTemplate(t)]], `Vorlage „${t.name}“ gelöscht.`);
   const hide = hideSample => setDoc(doc(db, "lists", code), { hideSample }, { merge: true });
   hide(true);
   toast(`Vorlage „${t.name}“ gelöscht.`, "Rückgängig", () => hide(false));
@@ -865,13 +1041,13 @@ $("clear").onclick = () => {
 };
 
 function deleteList() {
-  const list = activeList();
+  const list = activeList(), own = isOwn(list.id);
   if (!confirm(`Liste „${list.name}“ mit allen Artikeln löschen?`)) return;
-  remove([...items.map(pair), [doc(col("listen"), list.id), strip(list)]], `Liste „${list.name}“ gelöscht.`, () => select(list.id));
+  remove([...items.map(pair), [listDoc(list.id), strip(list)]], `Liste „${list.name}“ gelöscht.`, () => { if (own) ownIds.add(list.id); parts[own ? "own" : "shared"].lists.push(list); select(list.id); });
 }
 
 function renameList() {
-  const ref = doc(col("listen"), activeId);
+  const ref = listDoc(activeId);
   ask("Liste umbenennen", activeList().name, name => updateDoc(ref, { name }));
 }
 
@@ -883,16 +1059,18 @@ $("menuBtn").onclick = () => {
       menuBtn("camera", "Rezept hinzufügen", then(() => openRecipe())),
       menuBtn("doc", "Vorlagen", showTemplates),
       menuBtn("sort", "Reihenfolge im Laden", showOrder),
-      menuBtn("edit", "Liste umbenennen", then(renameList))
+      menuBtn("edit", "Liste umbenennen", then(renameList)),
+      menuBtn(isOwn() ? "duo" : "solo", isOwn() ? "Für alle sichtbar machen" : "Privat machen", then(changeScope))
     ] : []),
     ...("wakeLock" in navigator ? [el("label", {}, icon("sun"), el("span", { textContent: "Bildschirm anlassen" }), awake)] : []),
     menuBtn("auto", "Darstellung", showThemes),
     ...(list ? [menuBtn("trash", "Liste löschen", then(deleteList), "danger")] : [])
   ]);
 };
+$("scope").onchange = event => $("scopeHint").hidden = event.target.value !== "own";
 $("dlg").onclose = () => {
   const name = $("listName").value.trim();
-  if ($("dlg").returnValue === "ok" && name) onName(name);
+  if ($("dlg").returnValue === "ok" && name) onName(name, !$("scope").hidden && document.querySelector("[name=scope]:checked").value === "own");
 };
 
 // Rezept per Foto, die Texterkennung läuft auf dem Gerät
@@ -1306,7 +1484,7 @@ function scaled() {
 
 function listSelect(value, onchange) {
   const node = el("select", { onchange, ariaLabel: "Liste" },
-    ...lists.map(l => new Option(l.name, l.id)), new Option("Neue Liste", ""), new Option("Nicht hinzufügen", "-"));
+    ...lists.map(l => new Option(l.name + (isOwn(l.id) ? " (privat)" : ""), l.id)), new Option("Neue Liste", ""), new Option("Nicht hinzufügen", "-"));
   node.value = value;
   return node;
 }
@@ -1347,7 +1525,7 @@ function openRecipe(template, change) {
   $("recipe").querySelectorAll(".addonly").forEach(node => node.hidden = !!editing);
   $("asTemplate").parentElement.hidden = !!template;
   $("ocr").textContent = "Fotos, Screenshots, PDF, Word- oder Textdateien. Du kannst mehrere auswählen.";
-  $("target").replaceChildren(...lists.map(l => new Option(l.name, l.id)), new Option("Neue Liste", ""));
+  $("target").replaceChildren(...lists.map(l => new Option(l.name + (isOwn(l.id) ? " (privat)" : ""), l.id)), new Option("Neue Liste", ""));
   $("target").value = activeId || "";
   preview();
   $("recipe").showModal();
@@ -1356,7 +1534,7 @@ function openRecipe(template, change) {
 
 // Gleiche offene Zutaten werden zusammengezählt
 async function addIngredients(listId, content) {
-  const ref = collection(db, "lists", code, "listen", listId, "artikel");
+  const ref = sub(listId, "artikel");
   const existing = read(await getDocs(ref));
   content.reduce((all, data) => {
     const same = all.find(i => alike(i.name, data.name) && (!i.amount === !data.amount) && (!data.amount || combine(i, data)));
@@ -1384,8 +1562,8 @@ $("recipeAdd").onclick = () => {
     const servings = num($("base").value);
     const data = { name, items: ingredients().map(i => ({ ...old.get(norm(i.name)), ...i })), ...(servings && { servings }), createdAt: editing.createdAt || Date.now() };
     if (!data.items.length) return alert("Bitte gib mindestens eine Zutat ein.");
-    if (editing.id) setDoc(doc(col("vorlagen"), editing.id), data);
-    else addDoc(col("vorlagen"), data);
+    if (editing.id) setDoc(doc(col("vorlagen", !!editing.own), editing.id), data);
+    else addDoc(col("vorlagen", !!editing.own), data);
     if (editing === SAMPLE) setDoc(doc(db, "lists", code), { hideSample: true }, { merge: true });
     return $("recipe").close();
   }
@@ -1400,11 +1578,9 @@ $("recipeAdd").onclick = () => {
     if (target !== "-") groups.set(target, [...(groups.get(target) || []), i]);
   });
   if (!groups.size) return;
-  if ($("asTemplate").checked) addDoc(col("vorlagen"), { name, servings: base, items: ingredients(), createdAt: Date.now() });
+  if ($("asTemplate").checked) addDoc(col("vorlagen", [...groups.keys()].every(id => id && isOwn(id))), { name, servings: base, items: ingredients(), createdAt: Date.now() });
   if (groups.has("")) {
-    const ref = doc(col("listen"));
-    setDoc(ref, { name, createdAt: Date.now() });
-    groups.set(ref.id, groups.get(""));
+    groups.set(createList(name, false), groups.get(""));
     groups.delete("");
   }
   $("recipe").close();
@@ -1416,7 +1592,7 @@ $("refresh").onclick = () => location.replace(location.pathname + "?t=" + Date.n
 
 // Tipp neben ein Fenster schließt es (nicht beim Rezept, damit keine Eingaben verloren gehen)
 $("panel").onclick = event => { if (event.target === $("panel") && event.clientY < $("panel").getBoundingClientRect().top) $("panel").close(); };
-addEventListener("unhandledrejection", event => { if (event.reason?.code) onError(event.reason); });
+addEventListener("unhandledrejection", event => { if (event.reason?.code || event.reason?.name === "QuotaExceededError") onError(event.reason); });
 
 // Bildschirm anlassen
 const awakeOn = () => localStorage.getItem("awake") === "1";
@@ -1450,7 +1626,7 @@ const showThemes = () => openPanel("Darstellung", THEMES.map(([value, symbol, te
   if (value === theme()) { const mark = icon("check"); mark.classList.add("check"); b.append(mark); }
   return b;
 }));
-const showNetwork = () => $("status").textContent = navigator.onLine ? "Wird mit allen geteilt" : "Offline, Änderungen werden später übertragen";
+function showNetwork() { $("status").textContent = problem || (navigator.onLine ? (isOwn() ? "Privat, nur auf diesem Gerät" : "Wird mit allen geteilt") : "Offline, Änderungen werden später übertragen"); }
 addEventListener("online", showNetwork);
 addEventListener("offline", showNetwork);
 showNetwork();

@@ -1,6 +1,6 @@
 // Startet die App auch ohne Empfang. Die Einkaufsdaten selbst speichert Firebase auf dem Gerät.
 // Nur nötig, wenn sich Symbole oder die Firebase-Version ändern: Nummer erhöhen.
-const CACHE = "einkaufsliste-2";
+const CACHE = "einkaufsliste-4";
 const FILES = [
   "./", "./manifest.json", "./icon-180.png", "./icon-192.png", "./icon-512.png",
   "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js",
