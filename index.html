@@ -4,13 +4,16 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Einkaufsliste</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛒</text></svg>">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Einkaufsliste">
 <style>
 :root{--bg:#f2f2f7;--card:#fff;--fill:#e4e4ea;--ink:#000;--muted:#66666b;--line:#d5d5da;--tint:#1f7a36;--on:#fff;--red:#d70015;--toast:#1c1c1ee6;color-scheme:light}
 @media (prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--fill:#39393d;--ink:#fff;--muted:#a1a1a8;--line:#38383a;--tint:#30d158;--on:#000;--red:#ff6961;--toast:#3a3a3ce6;color-scheme:dark}dialog{--bg:#1c1c1e;--card:#2c2c2e;--fill:#48484a;--line:#48484a}}
 *{box-sizing:border-box;margin:0;padding:0}
 [hidden]{display:none!important}
-html{-webkit-text-size-adjust:100%}
+html{-webkit-text-size-adjust:100%;--side:clamp(12px,4.1vw,20px)}
 html:has(dialog[open]){overflow:hidden}
 body{background:var(--bg);color:var(--ink);font:17px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
 /* Verhindert den iOS-Weichzeichner unter der Statusleiste: iOS braucht oben eine fixierte, deckende Leiste (über 10px hoch, volle Breite) */
@@ -24,7 +27,7 @@ input:not([type=checkbox]),select{min-height:44px;width:100%}
 input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 :focus-visible{outline:3px solid var(--tint);outline-offset:-3px;border-radius:10px}
 input:not([type=checkbox]):focus-visible,textarea:focus-visible{outline:0}
-svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block}
+svg{flex:none;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block}
 small{display:block;color:var(--muted);font-size:15px}
 small:empty{display:none}
 button.primary{background:var(--tint);color:var(--on);font-weight:600;border-radius:14px;padding:0 20px;min-height:50px}
@@ -34,14 +37,14 @@ button.fav{color:var(--red)}
 button.fav svg{fill:currentColor}
 
 /* Kopfbereich */
-header,main{max-width:592px;margin:auto;padding:0 16px}
+header,main{max-width:calc(560px + 2*var(--side));margin:auto;padding:0 max(var(--side),env(safe-area-inset-right)) 0 max(var(--side),env(safe-area-inset-left))}
 header{padding-top:calc(16px + env(safe-area-inset-top))}
 .title{display:flex;align-items:center;gap:8px}
-h1{flex:1;font-size:34px;line-height:1.2;font-weight:700;letter-spacing:-.01em}
+h1{flex:1;font-size:clamp(26px,8.7vw,36px);line-height:1.2;font-weight:700;letter-spacing:-.01em}
 h1 small{display:inline;margin-left:8px;font-size:13px;font-weight:400;letter-spacing:0}
-#refresh{width:44px;border-radius:50%;background:var(--fill);display:grid;place-items:center}
+#refresh{flex:none;width:44px;border-radius:50%;background:var(--fill);display:grid;place-items:center}
 #status{font-size:15px;color:var(--muted)}
-#tabs{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:14px -16px 0;padding:0 16px}
+#tabs{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:14px calc(-1*var(--side)) 0;padding:0 var(--side)}
 #tabs::-webkit-scrollbar{display:none}
 #tabs button{flex:none;padding:0 16px;border-radius:22px;background:var(--fill);color:var(--ink);font-weight:500}
 #tabs button.active{background:var(--tint);color:var(--on);font-weight:600}
@@ -74,6 +77,20 @@ input.switch::before{content:"";display:block;width:28px;height:28px;margin:2px;
 input.switch:checked{background:var(--tint)}
 input.switch:checked::before{transform:translateX(20px)}
 
+/* Wischen zum Löschen */
+.swipe{padding:0;overflow:hidden}
+.swipe.moving{background:var(--red)}
+.swipe+.swipe::before{z-index:1}
+.slide{position:relative;flex:1;min-width:0;display:flex;align-items:center;padding-right:4px;background:var(--card);touch-action:pan-y;transition:transform .2s}
+.swipe .wipe{position:absolute;right:0;top:0;bottom:0;width:96px;color:#fff;font-weight:600;visibility:hidden}
+.swipe.moving .wipe{visibility:visible}
+@media (prefers-color-scheme:dark){.swipe .wipe{color:#000}}
+
+/* Reihenfolge per Ziehen */
+.sort{background:var(--card);transition:transform .18s}
+.sort.drag{z-index:2;transition:none;box-shadow:0 6px 20px #0003;border-radius:14px}
+.group .sort .icon{width:52px;margin-right:-12px;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+
 /* Eingabe */
 #form .first{display:flex;align-items:center;padding:4px 4px 4px 16px}
 #form .first input{min-height:48px}
@@ -84,7 +101,7 @@ input.switch:checked::before{transform:translateX(20px)}
 #form .line input{text-align:right}
 #form #unit{width:90px;flex:none}
 .links{display:flex;justify-content:space-between;gap:8px;padding:2px 16px}
-.links button{padding:0;font-size:15px;display:flex;align-items:center;gap:6px}
+.links button{white-space:nowrap;padding:0;font-size:15px;display:flex;align-items:center;gap:6px}
 .links svg{width:20px;height:20px}
 #chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{display:inline-flex;background:var(--card);border-radius:22px;max-width:100%}
@@ -133,6 +150,26 @@ textarea{display:block;width:100%;padding:12px 16px;resize:vertical}
 #toast{position:fixed;left:50%;transform:translateX(-50%);z-index:5;bottom:calc(16px + env(safe-area-inset-bottom));width:min(calc(100vw - 32px),480px);display:flex;align-items:center;gap:12px;background:var(--toast);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);color:#fff;padding:4px 18px;border-radius:26px;font-size:15px}
 #toast span{flex:1;padding:8px 0}
 #toast button{color:#6ee787;font-weight:600}
+/* Schmale Handys */
+@media (max-width:379px){
+  .links{padding:2px 8px}
+  .links button{font-size:14px}
+  .links svg{width:18px;height:18px}
+  .tpl{flex-wrap:wrap;padding-top:10px;padding-bottom:8px}
+  .group>.tpl>span{flex:1 0 100%}
+  .tpl .pill{flex:1}
+}
+@media (max-width:349px){
+  .long{display:none}
+  .file{font-size:16px}
+  li button.icon{width:40px}
+}
+@media (max-width:310px){.links button{white-space:normal}}
+/* Querformat und Tablet: Kategorien nebeneinander */
+@media (min-width:640px){
+  header,main{max-width:calc(960px + 2*var(--side))}
+  #open{display:grid;grid-template-columns:1fr 1fr;gap:0 16px;align-items:start}
+}
 @media (min-width:600px){.sheet{margin:auto;border-radius:28px}}
 @media (prefers-reduced-motion:reduce){*,::before{animation:none!important;transition:none!important}}
 </style>
@@ -141,7 +178,7 @@ textarea{display:block;width:100%;padding:12px 16px;resize:vertical}
 <div id="topbar" aria-hidden="true"></div>
 <header>
   <div class="title">
-    <h1>Einkaufsliste<small>v2.0.0</small></h1>
+    <h1>Einkaufsliste<small>v2.2.0</small></h1>
     <button id="refresh" data-icon="refresh" aria-label="Aktualisieren"></button>
   </div>
   <div id="status" role="status"></div>
@@ -263,7 +300,7 @@ const ICONS = {
   doc: "M6 3h8l4 4v14H6zM9 11h6M9 15h6", sort: "M8 5v14M8 5 5 8M8 5l3 3M16 19V5M16 19l-3-3M16 19l3-3", edit: "M4 20l1-4L16.5 4.5a2 2 0 0 1 3 3L8 19z",
   sun: "M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4",
   trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5", heart: "M12 20S4 15 4 9.3A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 8 2.3C20 15 12 20 12 20z",
-  more: "M5 12h.01M12 12h.01M19 12h.01", move: "M4 9h15M15 5l4 4M20 15H5M9 19l-4-4", plus: "M12 5v14M5 12h14", up: "M6 15l6-6 6 6", down: "M6 9l6 6 6-6", list: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"
+  more: "M5 12h.01M12 12h.01M19 12h.01", move: "M4 9h15M15 5l4 4M20 15H5M9 19l-4-4", plus: "M12 5v14M5 12h14", grip: "M5 8h14M5 12h14M5 16h14", up: "M6 15l6-6 6 6", down: "M6 9l6 6 6-6", list: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"
 };
 function icon(name) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), path = document.createElementNS(svg.namespaceURI, "path");
@@ -355,10 +392,64 @@ function row(item) {
   const box = el("input", { type: "checkbox", checked: item.checked, onchange: () => updateDoc(ref, { checked: box.checked }) });
   const detail = [item.amount && `${item.amount.toLocaleString("de-DE")} ${item.unit}`, item.note].filter(Boolean).join(" · ");
   const fav = favorites.has(key(item.name));
-  return el("li", { className: item.checked ? "done" : "" },
+  const slide = el("div", { className: "slide" },
     el("label", {}, box, el("span", { className: "name" }, el("span", { textContent: item.name }), el("small", { textContent: detail }))),
     iconBtn("heart", () => toggleFav(item), fav ? "Aus Favoriten entfernen" : "Als Favorit merken", fav ? "icon fav" : "icon"),
     iconBtn("more", () => showItem(item), `Mehr zu ${item.name}`));
+  const drop = () => remove([pair(item)], `„${item.name}“ gelöscht.`);
+  const wipe = btn("Löschen", drop, "wipe", `${item.name} löschen`);
+  const li = el("li", { className: item.checked ? "swipe done" : "swipe" }, wipe, slide);
+  swipe(li, slide, drop);
+  return li;
+}
+
+// Nach links wischen: kurz zeigt „Löschen“, weit löscht sofort
+let closeSwipe;
+function swipe(li, slide, drop) {
+  let from = null, offset = 0, moved = 0;
+  const go = x => {
+    offset = x;
+    slide.style.transform = x ? `translateX(${x}px)` : "";
+    li.classList.toggle("moving", !!x);
+  };
+  const close = () => { go(0); if (closeSwipe === close) closeSwipe = null; };
+  slide.onpointerdown = event => {
+    if (closeSwipe && closeSwipe !== close) closeSwipe();
+    if (event.pointerType === "mouse" || !event.isPrimary) return;
+    from = { x: event.clientX, y: event.clientY, start: offset, active: false };
+  };
+  slide.onpointermove = event => {
+    if (!from) return;
+    const dx = event.clientX - from.x, dy = event.clientY - from.y;
+    if (!from.active) {
+      if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy)) return;
+      from.active = true;
+      slide.setPointerCapture(event.pointerId);
+      slide.style.transition = "none";
+    }
+    go(Math.min(0, from.start + dx));
+  };
+  slide.onpointerup = slide.onpointercancel = event => {
+    if (!from) return;
+    const active = from.active;
+    from = null;
+    if (!active) return;
+    moved = Date.now();
+    slide.style.transition = "";
+    if (event.type === "pointercancel") return close();
+    if (offset < -li.offsetWidth * 0.55) {
+      go(-li.offsetWidth);
+      return setTimeout(drop, 180);
+    }
+    if (offset < -48) { go(-96); closeSwipe = close; } else close();
+  };
+  // Ein Tipp nach dem Wischen soll nichts abhaken
+  slide.addEventListener("click", event => {
+    if (!offset && Date.now() - moved > 400) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (Date.now() - moved > 400) close();
+  }, true);
 }
 
 function showItem(item) {
@@ -394,7 +485,7 @@ function render() {
   $("empty").textContent = !loaded ? "Lädt …" : !activeId ? "Lege mit „+ Neue Liste“ deine erste Liste an." : items.length ? "" : "Noch nichts auf der Liste. Trag oben deinen ersten Artikel ein.";
   $("open").replaceChildren(...orderOf().flatMap(cat => {
     const group = open.filter(i => (i.category || guess(i.name)) === cat);
-    return group.length ? [el("h2", { textContent: cat }), el("ul", {}, ...(activeId ? group.map(row) : []))] : [];
+    return group.length ? [el("div", {}, el("h2", { textContent: cat }), el("ul", {}, ...(activeId ? group.map(row) : [])))] : [];
   }));
   $("done").replaceChildren(...(activeId ? done.map(row) : []));
   $("cart").hidden = !done.length;
@@ -427,7 +518,7 @@ function setEditing(on) {
 function showDetails(on) {
   document.querySelectorAll(".detail").forEach(node => node.hidden = !on);
   $("detailBtn").ariaExpanded = on;
-  $("detailBtn").replaceChildren(icon(on ? "up" : "down"), "Menge, Kategorie, Notiz");
+  $("detailBtn").replaceChildren(icon(on ? "up" : "down"), el("span", {}, "Menge", el("span", { className: "long", textContent: ", Kategorie, Notiz" })));
 }
 
 function edit(item) {
@@ -497,25 +588,63 @@ function openPanel(title, nodes, close = "Fertig") {
 }
 
 function showOrder() {
-  openPanel(`Reihenfolge in „${activeList().name}“`, orderOf().map((cat, i) => el("div", { className: "line" },
-    el("span", { textContent: cat }),
-    iconBtn("up", () => move(i, -1), `${cat} nach oben`),
-    iconBtn("down", () => move(i, 1), `${cat} nach unten`))));
+  openPanel(`Reihenfolge in „${activeList().name}“`, orderOf().map((cat, i) => {
+    const grip = iconBtn("grip", null, `${cat} verschieben, auch mit den Pfeiltasten`);
+    const line = el("div", { className: "line sort" }, el("span", { textContent: cat }), grip);
+    grip.onkeydown = event => {
+      const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+      if (!step) return;
+      event.preventDefault();
+      moveTo(i, i + step);
+      document.querySelectorAll(".sort .icon")[Math.min(Math.max(i + step, 0), CATS.length - 1)].focus();
+    };
+    dragSort(line, grip, i);
+    return line;
+  }));
 }
 
-function move(i, step) {
-  const next = orderOf(), j = i + step;
-  if (j < 0 || j >= next.length) return;
-  [next[i], next[j]] = [next[j], next[i]];
-  activeList().order = next;
-  updateDoc(doc(col("listen"), activeId), { order: next });
-  render();
+function dragSort(line, grip, i) {
+  let start = null, target = i;
+  grip.onpointerdown = event => {
+    if (!event.isPrimary || event.button) return;
+    event.preventDefault();
+    grip.setPointerCapture(event.pointerId);
+    start = event.clientY + $("panel").scrollTop;
+    line.classList.add("drag");
+  };
+  grip.onpointermove = event => {
+    if (start === null) return;
+    const panel = $("panel"), box = panel.getBoundingClientRect();
+    if (event.clientY > box.bottom - 60) panel.scrollTop += 8;
+    if (event.clientY < box.top + 90) panel.scrollTop -= 8;
+    const rows = [...line.parentElement.children], height = line.offsetHeight;
+    const y = Math.min(Math.max(event.clientY + panel.scrollTop - start, -i * height), (rows.length - 1 - i) * height);
+    target = i + Math.round(y / height);
+    line.style.transform = `translateY(${y}px)`;
+    rows.forEach((row, j) => {
+      if (row === line) return;
+      const shift = j > i && j <= target ? -height : j < i && j >= target ? height : 0;
+      row.style.transform = shift ? `translateY(${shift}px)` : "";
+    });
+  };
+  grip.onpointerup = () => { if (start !== null) { start = null; moveTo(i, target); } };
+  grip.onpointercancel = () => { if (start !== null) { start = null; showOrder(); } };
+}
+
+function moveTo(i, j) {
+  const next = orderOf();
+  if (i !== j && j >= 0 && j < next.length) {
+    next.splice(j, 0, ...next.splice(i, 1));
+    activeList().order = next;
+    updateDoc(doc(col("listen"), activeId), { order: next });
+    render();
+  }
   showOrder();
 }
 
 function showTemplates() {
   openPanel("Vorlagen", [
-    ...[...(settings.hideSample ? [] : [SAMPLE]), ...templates].map(t => el("div", { className: "line" },
+    ...[...(settings.hideSample ? [] : [SAMPLE]), ...templates].map(t => el("div", { className: "line tpl" },
       el("span", {}, t.name, el("small", { textContent: `${t.items.length} Artikel` })),
       btn("Hinzufügen", () => {
         $("panel").close();
@@ -807,6 +936,12 @@ if ("wakeLock" in navigator) {
   $("awake").onchange = () => { localStorage.setItem("awake", $("awake").checked ? "1" : ""); keepAwake(); };
   document.addEventListener("visibilitychange", keepAwake);
   keepAwake();
+}
+
+// Offline-Start. Das iPhone braucht kein Manifest: Ohne merkt sich das Symbol den Link samt Code.
+if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => {});
+if (!/iPhone|iPad|iPod/.test(navigator.userAgent) && !(navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) {
+  document.head.append(el("link", { rel: "manifest", href: "manifest.json" }));
 }
 
 const showNetwork = () => $("status").textContent = navigator.onLine ? "Wird mit allen geteilt" : "Offline, Änderungen werden später übertragen";
