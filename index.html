@@ -15,9 +15,16 @@
   window.applyTheme = () => {
     let choice;
     try { choice = localStorage.getItem("theme"); } catch {}
-    document.documentElement.dataset.theme = choice || (system.matches ? "dark" : "light");
+    const theme = document.documentElement.dataset.theme = choice || (system.matches ? "dark" : "light");
+    // Farbe der Statusleiste auf Android (das iPhone richtet sich nach der Seite)
+    if (!/iPhone|iPad|Macintosh/.test(navigator.userAgent)) {
+      const meta = document.querySelector("meta[name=theme-color]") || document.head.appendChild(Object.assign(document.createElement("meta"), { name: "theme-color" }));
+      meta.content = theme === "dark" ? "#000000" : "#f2f2f7";
+    }
   };
   applyTheme();
+  // Android bietet die Installation selbst an, der Knopf in der Anleitung löst sie aus
+  addEventListener("beforeinstallprompt", event => { event.preventDefault(); window.installPrompt = event; dispatchEvent(new Event("installready")); });
   system.addEventListener("change", applyTheme);
 })();
 </script>
@@ -107,7 +114,7 @@ input.switch:checked::before{transform:translateX(20px)}
 .group .sort .icon{width:52px;margin-right:-12px;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 
 /* Eingabeleiste unten */
-#form{position:fixed;left:0;right:0;bottom:var(--kb,0px);z-index:6;background:color-mix(in srgb,var(--bg) 86%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-top:1px solid var(--line);padding:10px max(var(--side),env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(var(--side),env(safe-area-inset-left))}
+#form{position:fixed;left:0;right:0;bottom:var(--kb,0px);z-index:6;background:var(--bg);background:color-mix(in srgb,var(--bg) 86%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-top:1px solid var(--line);padding:10px max(var(--side),env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(var(--side),env(safe-area-inset-left))}
 #form.keyboard{padding-bottom:10px}
 #form>div{max-width:960px;margin:auto}
 .field{display:flex;align-items:center;gap:2px;background:var(--card);border-radius:28px;padding:4px 4px 4px 18px}
@@ -159,6 +166,19 @@ input.switch:checked::before{transform:translateX(20px)}
 #gate{margin-top:20px}
 #gate p{color:var(--muted)}
 #gate .notice{background:var(--card);color:var(--ink);border-radius:18px;padding:14px 16px}
+#install{background:var(--card);border-radius:22px;padding:18px 16px}
+#gate h2{margin:0 0 12px;font-size:22px;color:var(--ink)}
+#nameChoice{margin-top:10px}
+.switcher{display:grid;grid-template-columns:1fr 1fr;padding:3px;border-radius:14px;background:var(--fill);margin-bottom:16px}
+.switcher button{min-height:40px;border-radius:11px;color:var(--ink);font-weight:500}
+.switcher [aria-pressed=true]{background:var(--card);font-weight:600;box-shadow:0 1px 4px #0002}
+#steps{background:none;border-radius:0;list-style:none;display:grid;gap:14px;counter-reset:step}
+#steps li{display:grid;grid-template-columns:28px 1fr;gap:12px;align-items:start;padding:0;counter-increment:step}
+#steps li::before{content:counter(step)!important;position:static!important;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--tint)!important;color:var(--on);font-weight:700;font-size:15px}
+#steps svg{display:inline-block;vertical-align:-5px;color:var(--tint);margin:0 2px}
+#steps small{margin-top:3px}
+#installBtn{width:100%;margin-bottom:16px}
+.file+.file{margin-top:10px;background:var(--fill);color:var(--ink)}
 #names{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 #names button{display:grid;justify-items:center;gap:8px;padding:18px 8px 14px;border-radius:22px;background:var(--card);color:var(--ink);font-weight:600}
 #names .face,#names .face img{width:84px;height:84px;font-size:36px}
@@ -240,7 +260,7 @@ textarea{display:block;width:100%;padding:12px 16px;resize:vertical}
     <button id="refresh" class="round" data-icon="refresh" aria-label="Aktualisieren"></button>
     <button id="menuBtn" class="round" data-icon="more" aria-label="Menü"></button>
   </div>
-  <div class="sub"><span id="status" role="status"></span><small>v3.1.1</small></div>
+  <div class="sub"><span id="status" role="status"></span><small>v3.2.0</small></div>
   <nav id="tabs" aria-label="Listen"></nav>
 </header>
 <main>
@@ -251,8 +271,17 @@ textarea{display:block;width:100%;padding:12px 16px;resize:vertical}
       <button class="primary">Weiter</button>
     </form>
     <div id="gateMsg" class="notice" role="alert" hidden></div>
+    <div id="install" hidden>
+      <h2>1. App installieren</h2>
+      <div class="switcher" role="group" aria-label="Dein Handy">
+        <button type="button" data-phone="iphone">iPhone</button>
+        <button type="button" data-phone="android">Android</button>
+      </div>
+      <button type="button" id="installBtn" class="primary" hidden>Jetzt installieren</button>
+      <ol id="steps"></ol>
+    </div>
     <div id="nameChoice" hidden>
-      <h2 style="margin:0 0 12px;font-size:22px;color:var(--ink)">Wer bist du?</h2>
+      <h2 id="nameHead">Wer bist du?</h2>
       <div id="names"></div>
       <p style="margin-top:14px">Dein Name wird fest mit diesem Gerät verbunden. Ist er schon vergeben, kann Nico ihn wieder freigeben.</p>
     </div>
@@ -621,14 +650,52 @@ const SETUP = "Die Anmeldung ist in Firebase noch nicht fertig eingerichtet. Sch
 const isStandalone = () => navigator.standalone || matchMedia("(display-mode: standalone)").matches;
 const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
+// Anleitung zum Installieren, passend zum Handy vorausgewählt
+let phone = /Android/.test(navigator.userAgent) ? "android" : "iphone";
+const GUIDE = {
+  iphone: [
+    ["Öffne diese Seite in Safari."],
+    ["Tippe auf ", icon("share"), " Teilen.", "Ab iOS 26 steckt es im Menü „…“ neben der Adresszeile."],
+    ["Wähle „Zum Home-Bildschirm“.", "Wische die Liste dafür etwas nach oben."],
+    ["Lass „Als Web-App öffnen“ eingeschaltet und tippe auf „Hinzufügen“."],
+    ["Öffne die App über das neue Symbol und wähle erst dort deinen Namen.", "Safari und die App zählen auf dem iPhone als zwei Geräte."]
+  ],
+  android: [
+    ["Öffne diese Seite in Chrome."],
+    ["Tippe oben rechts auf das Menü ⋮.", "Im Samsung-Browser ist es das Menü ☰ unten rechts."],
+    ["Wähle „Zum Startbildschirm hinzufügen“ oder „App installieren“ und bestätige."],
+    ["Öffne die App über das neue Symbol und wähle deinen Namen."]
+  ]
+};
+function showInstall() {
+  document.querySelectorAll(".switcher button").forEach(b => b.setAttribute("aria-pressed", b.dataset.phone === phone));
+  $("installBtn").hidden = phone !== "android" || !window.installPrompt;
+  $("steps").replaceChildren(...GUIDE[phone].map(parts => {
+    const note = parts.length > 1 ? parts.at(-1) : "", text = note ? parts.slice(0, -1) : parts;
+    return el("li", {}, el("div", {}, ...text.map(part => typeof part === "string" ? part : part.cloneNode(true)), ...(note ? [el("small", { textContent: note })] : [])));
+  }));
+}
+document.querySelectorAll(".switcher button").forEach(b => b.onclick = () => { phone = b.dataset.phone; showInstall(); });
+addEventListener("installready", () => { if (!$("install").hidden) showInstall(); });
+$("installBtn").onclick = async () => {
+  const offer = window.installPrompt;
+  window.installPrompt = null;
+  await offer?.prompt();
+  showInstall();
+};
+
 let lostNote = ""; // bleibt stehen, bis ein Name gewählt ist
 function showGate(message = "") {
   $("gate").hidden = false;
   $("empty").textContent = "";
   $("codeForm").hidden = !!code;
+  $("install").hidden = !code || isStandalone();
+  $("nameHead").textContent = isStandalone() ? "Wer bist du?" : "2. Namen wählen";
+  if (!$("install").hidden) showInstall();
+  // Der Code gehört in die Adresse, damit die installierte App ihn kennt
+  if (code && !location.hash) window.history.replaceState(null, "", location.pathname + location.search + "#" + encodeURIComponent(code));
   $("nameChoice").hidden = !code || !auth.currentUser || !peopleKnown || !profilesKnown;
-  const hint = isApple && !isStandalone() ? "Du bist gerade in Safari. Lege die App zuerst über „Teilen“ und „Zum Home-Bildschirm“ ab und wähle deinen Namen dort, denn Safari und die App zählen als zwei Geräte." : "";
-  $("gateMsg").textContent = message || lostNote || (code ? hint : "");
+  $("gateMsg").textContent = message || lostNote;
   $("gateMsg").hidden = !$("gateMsg").textContent;
   $("names").replaceChildren(...EVERYONE.map(id => {
     const b = btn("", () => claim(id), "", taken(id) ? `${PEOPLE[id].name}, schon vergeben` : PEOPLE[id].name);
@@ -689,7 +756,8 @@ async function signIn() {
 async function claim(id) {
   const { name } = PEOPLE[id];
   if (!navigator.onLine) return showGate("Zum Auswählen brauchst du Internet.");
-  if (!confirm(`Bist du ${name}? Der Name wird fest mit diesem Gerät verbunden.`)) return;
+  const browserNote = isApple && !isStandalone() ? "\n\nAchtung: Du bist noch im Browser. Installiere zuerst die App und wähle deinen Namen dort, sonst ist er für die App vergeben." : "";
+  if (!confirm(`Bist du ${name}? Der Name wird fest mit diesem Gerät verbunden.${browserNote}`)) return;
   claiming = true;
   showGate("Einen Moment …");
   const uid = auth.currentUser.uid, batch = fs.writeBatch(db);
@@ -1795,6 +1863,14 @@ async function readFiles(files) {
   preview();
 }
 
+// Neuere Android-Handys bieten in der Dateiauswahl keine Kamera an, deshalb ein eigener Knopf
+if (/Android/.test(navigator.userAgent)) {
+  const box = $("photo").parentElement, shot = el("input", { id: "shot", type: "file", accept: "image/*", hidden: true });
+  shot.setAttribute("capture", "environment");
+  shot.onchange = () => { const files = [...shot.files]; shot.value = ""; if (files.length) readFiles(files); };
+  box.before(el("label", { className: "file s1 addonly" }, icon("camera"), "Foto aufnehmen", shot));
+  box.replaceChildren(icon("doc"), "Bild oder Datei wählen", $("photo"));
+}
 $("photo").onchange = async () => {
   const files = [...$("photo").files];
   $("photo").value = "";
