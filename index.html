@@ -138,24 +138,39 @@ input.switch:checked::before{transform:translateX(20px)}
 #cartBtn svg{width:18px;height:18px;margin-left:auto;transition:transform .2s}
 #cartBtn[aria-expanded=true] svg{transform:rotate(180deg)}
 #tabs button:not(.new){display:flex;align-items:center;padding-left:12px}
-.who{flex:none;display:grid;place-items:center;height:26px;min-width:26px;margin-right:8px;padding:0 3px;border-radius:13px}
-.active .who{background:#fffd}
-svg.pic{stroke:none}
-.who svg,.seg svg{width:auto;height:20px}
-.menu .who{margin:0;padding:0}
-.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;border:0}
-.seg label{position:relative;display:grid;justify-items:center;gap:6px;padding:12px 4px 10px;border-radius:14px;background:var(--bg);font-size:15px;cursor:pointer}
-.seg svg{height:34px}
-#scopeHint{text-align:center;margin-top:10px}
-.seg input{font-size:16px;position:absolute;opacity:0;width:1px;height:1px}
-.seg label:has(input:checked){box-shadow:inset 0 0 0 2.5px var(--tint);font-weight:600}
-.seg label:has(input:focus-visible){outline:3px solid var(--tint);outline-offset:2px}
+.who{flex:none;display:flex;align-items:center;margin-right:8px}
+.menu .who{margin:0;min-width:28px}
+.face{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;overflow:hidden;color:#fff;font-size:13px;font-weight:700;line-height:1;background:#8fdcff}
+.face img{display:block;width:100%;height:100%}
+.who .face{box-shadow:0 0 0 2px var(--ring,var(--fill))}
+.who .face+.face{margin-left:-7px}
+.active .who{--ring:var(--tint)}
+.menu .who,.target .who{--ring:var(--card)}
+.pick{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:16px;border:0}
+.pick label{position:relative;display:grid;justify-items:center;gap:6px;padding:6px 0;font-size:14px;cursor:pointer}
+.pick input{font-size:16px;position:absolute;opacity:0;width:1px;height:1px}
+.pick .face{width:54px;height:54px;font-size:23px;transition:box-shadow .15s}
+.pick label:not(:has(input:checked)) .face{opacity:.45}
+.pick label:has(input:checked) .face{box-shadow:0 0 0 2px var(--card),0 0 0 5px var(--tint)}
+.pick label:has(input:focus-visible) .face{outline:3px solid var(--ink);outline-offset:6px}
+#pickHint{text-align:center;margin-top:8px}
+#gate,#codeForm{display:grid;gap:14px}
+#gate{margin-top:20px}
+#gate p{color:var(--muted)}
+#gate .notice{background:var(--card);color:var(--ink);border-radius:18px;padding:14px 16px}
+#names{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#names button{display:grid;justify-items:center;gap:8px;padding:18px 8px 14px;border-radius:22px;background:var(--card);color:var(--ink);font-weight:600}
+#names .face,#names .face img{width:84px;height:84px;font-size:36px}
+#names small{font-weight:400;font-size:14px}
+#names button:disabled{opacity:.5}
+.menu .person{gap:14px;min-height:60px}
+.line.person>.face{flex:none;width:40px;height:40px;font-size:18px}
+.sub span:empty{display:none}
 #tabs .label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:min(52vw,260px)}
 #tabs .count{margin-left:7px;font-weight:600;opacity:.8;font-variant-numeric:tabular-nums}
 .flash .slide{animation:flash 1.2s}
 @keyframes flash{0%,40%{background:color-mix(in srgb,var(--tint) 28%,var(--card))}}
 button:disabled{opacity:.4;cursor:default}
-#gate{display:grid;gap:14px;margin-top:16px}
 #gate input{background:var(--card);border-radius:14px;padding:0 16px;min-height:50px}
 
 /* Fenster */
@@ -224,15 +239,23 @@ textarea{display:block;width:100%;padding:12px 16px;resize:vertical}
     <button id="refresh" class="round" data-icon="refresh" aria-label="Aktualisieren"></button>
     <button id="menuBtn" class="round" data-icon="more" aria-label="Menü"></button>
   </div>
-  <div class="sub"><span id="status" role="status"></span><small>v2.7.0</small></div>
+  <div class="sub"><span id="status" role="status"></span><small>v3.0.0</small></div>
   <nav id="tabs" aria-label="Listen"></nav>
 </header>
 <main>
-  <form id="gate" hidden>
-    <label for="code">Gib den Zugangscode ein oder füge den Einladungslink ein.</label>
-    <input id="code" type="password" required>
-    <button class="primary">Liste öffnen</button>
-  </form>
+  <section id="gate" hidden>
+    <form id="codeForm" hidden>
+      <label for="code">Gib den Zugangscode ein oder füge den Einladungslink ein.</label>
+      <input id="code" type="password" required>
+      <button class="primary">Weiter</button>
+    </form>
+    <div id="gateMsg" class="notice" role="alert" hidden></div>
+    <div id="nameChoice" hidden>
+      <h2 style="margin:0 0 12px;font-size:22px;color:var(--ink)">Wer bist du?</h2>
+      <div id="names"></div>
+      <p style="margin-top:14px">Dein Name wird fest mit diesem Gerät verbunden. Ist er schon vergeben, kann Nico ihn wieder freigeben.</p>
+    </div>
+  </section>
   <section id="content" hidden>
     <h2 id="favHead" hidden>Häufig gekauft</h2>
     <div id="chips"></div>
@@ -263,11 +286,8 @@ textarea{display:block;width:100%;padding:12px 16px;resize:vertical}
   <form method="dialog">
     <h3 id="dlgTitle"></h3>
     <input id="listName" maxlength="40" aria-label="Name" placeholder="Name" required pattern=".*\S.*" title="Bitte einen Namen eingeben">
-    <fieldset id="scope" class="seg" aria-label="Wer sieht die Liste?">
-      <label><input type="radio" name="scope" value="all" checked><i data-icon="duo"></i>Für alle</label>
-      <label><input type="radio" name="scope" value="own"><i data-icon="solo"></i>Nur für mich</label>
-    </fieldset>
-    <small id="scopeHint" hidden>Die Liste wird nur auf diesem Gerät gespeichert.</small>
+    <fieldset id="pick" class="pick" aria-label="Wer sieht die Liste?"></fieldset>
+    <small id="pickHint" role="status"></small>
     <div class="row"><button value="ok" class="primary">Sichern</button><button value="cancel" formnovalidate>Abbrechen</button></div>
   </form>
 </dialog>
@@ -303,6 +323,7 @@ textarea{display:block;width:100%;padding:12px 16px;resize:vertical}
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
+import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, onAuthStateChanged, signInAnonymously } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
 import * as fs from "https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -314,87 +335,41 @@ const firebaseConfig = {
   appId: "1:940497517388:web:e95a6cb0b7e66e5f2f2de9"
 };
 const app = initializeApp(firebaseConfig);
+const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] });
 const db = fs.initializeFirestore(app, {
   localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() })
 });
 
-// ---- Privater Speicher ----
-// Alles unter "private/..." bleibt auf diesem Gerät und wird nie an Firebase geschickt.
-// Die Funktionen heißen wie bei Firestore und entscheiden anhand des Pfads, wohin gespeichert wird.
-const local = {
-  data: new Map(), watchers: new Set(),
-  load() { try { this.data = new Map(Object.entries(JSON.parse(localStorage.getItem("private") || "{}"))); } catch (error) { console.error(error); } },
-  write(changes) { // [Pfad, Inhalt oder null zum Löschen]
-    const next = new Map(this.data);
-    changes.forEach(([path, value]) => value ? next.set(path, value) : next.delete(path));
-    localStorage.setItem("private", JSON.stringify(Object.fromEntries(next)));
-    this.data = next;
-    this.notify();
-  },
-  notify() { this.watchers.forEach(run => queueMicrotask(() => this.watchers.has(run) && run())); },
-  snap(ref) { const value = this.data.get(ref.path); return { id: ref.id, data: () => value && structuredClone(value) }; },
-  list(ref) {
-    let docs = [...this.data.keys()].filter(path => path.startsWith(ref.path + "/") && !path.slice(ref.path.length + 1).includes("/")).map(path => this.snap({ path, id: path.split("/").pop() }));
-    for (const c of ref.rules || []) {
-      if (c.type === "where") docs = docs.filter(d => d.data()[c.field] === c.value);
-      if (c.type === "order") docs.sort((a, b) => (a.data()[c.field] - b.data()[c.field]) * (c.dir === "desc" ? -1 : 1));
-      if (c.type === "limit") docs = docs.slice(0, c.max);
-    }
-    return { docs };
-  }
-};
-local.load();
-addEventListener("storage", event => { if (event.key === "private") { local.load(); local.notify(); } });
-
-class Plus { constructor(n) { this.n = n; } }
-const increment = n => new Plus(n);
-const forCloud = data => Object.fromEntries(Object.entries(data).map(([k, v]) => [k, v instanceof Plus ? fs.increment(v.n) : v]));
-const forLocal = (old, data) => ({ ...old, ...Object.fromEntries(Object.entries(data).map(([k, v]) => [k, v instanceof Plus ? (old?.[k] || 0) + v.n : v])) });
-
-const collection = (base, ...path) => path[0] === "private" ? { local: true, path: path.join("/") } : fs.collection(base, ...path);
-function doc(base, ...path) {
-  if (!base.local && path[0] !== "private") return fs.doc(base, ...path);
-  const id = path.length ? path.at(-1) : crypto.randomUUID();
-  return { local: true, id, path: [base.path, ...(path.length ? path : [id])].filter(Boolean).join("/") };
-}
-const where = (field, op, value) => ({ type: "where", field, value, cloud: fs.where(field, op, value) });
-const orderBy = (field, dir = "asc") => ({ type: "order", field, dir, cloud: fs.orderBy(field, dir) });
-const limit = max => ({ type: "limit", max, cloud: fs.limit(max) });
-const query = (ref, ...rules) => ref.local ? { ...ref, rules } : fs.query(ref, ...rules.map(r => r.cloud));
-function onSnapshot(ref, next, fail) {
-  if (!ref.local) return fs.onSnapshot(ref, next, fail);
-  const run = () => next(local.list(ref));
-  local.watchers.add(run);
-  queueMicrotask(() => local.watchers.has(run) && run());
-  return () => local.watchers.delete(run);
-}
-const getDocs = async ref => ref.local ? local.list(ref) : fs.getDocs(ref);
-const setDoc = async (ref, data, options) => ref.local ? local.write([[ref.path, forLocal(options?.merge ? local.data.get(ref.path) : null, data)]]) : fs.setDoc(ref, forCloud(data), options || {});
-const updateDoc = async (ref, data) => {
-  if (!ref.local) return fs.updateDoc(ref, data);
-  if (local.data.has(ref.path)) local.write([[ref.path, forLocal(local.data.get(ref.path), data)]]);
-};
-const deleteDoc = async ref => ref.local ? local.write([[ref.path, null]]) : fs.deleteDoc(ref);
-const addDoc = async (ref, data) => ref.local ? setDoc(doc(ref), data) : fs.addDoc(ref, data);
+const { collection, doc, query, where, orderBy, limit, increment, onSnapshot, getDocs, setDoc, updateDoc, deleteDoc, addDoc } = fs;
+// Firebase erlaubt je Paket nur wenige Rechteprüfungen, deshalb gehen große Änderungen in kleinen Paketen raus
 function writeBatch() {
-  const cloud = fs.writeBatch(db), changes = new Map();
-  let remote = false;
-  const add = (ref, value, run) => { if (ref.local) changes.set(ref.path, value); else { remote = true; run(); } };
+  const steps = [];
   return {
-    set: (ref, data) => add(ref, data, () => cloud.set(ref, data)),
-    update: (ref, data) => add(ref, ref.local && { ...(changes.get(ref.path) || local.data.get(ref.path)), ...data }, () => cloud.update(ref, data)),
-    delete: ref => add(ref, null, () => cloud.delete(ref)),
-    async commit() {
-      const before = [...changes.keys()].map(path => [path, local.data.get(path) || null]);
-      if (changes.size) local.write([...changes]); // schlägt das fehl, wird auch online nichts geändert
-      if (!remote) return;
-      try { await cloud.commit(); } catch (error) {
-        if (before.length) local.write(before); // online abgelehnt: Gerät wieder wie vorher
-        throw error;
+    set: (ref, data) => steps.push(batch => batch.set(ref, data)),
+    update: (ref, data) => steps.push(batch => batch.update(ref, data)),
+    delete: ref => steps.push(batch => batch.delete(ref)),
+    commit() {
+      const jobs = [];
+      for (let i = 0; i < steps.length; i += 4) {
+        const batch = fs.writeBatch(db);
+        steps.slice(i, i + 4).forEach(step => step(batch));
+        jobs.push(batch.commit());
       }
+      return Promise.all(jobs);
     }
   };
 }
+
+// ---- Personen ----
+// Profilbild: pic = Bild, sonst Anfangsbuchstabe auf farbigem Kreis
+const PEOPLE = {
+  nico: { name: "Nico", pic: "data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%22-22 -50 44 44%22%3E%3Crect x=%22-22%22 y=%22-50%22 width=%2244%22 height=%2244%22 fill=%22%238fdcff%22/%3E%3Cdefs%3E%3ClinearGradient id=%22k1%22 x1=%220%22 y1=%220%22 x2=%220%22 y2=%221%22%3E%3Cstop offset=%220%22 stop-color=%22%238ccc5e%22/%3E%3Cstop offset=%22.34%22 stop-color=%22%23d6efb0%22/%3E%3Cstop offset=%22.6%22 stop-color=%22%23fffef2%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d=%22M-3 2v3.5M0 2v4.5M3 2v3.5%22 fill=%22none%22 stroke=%22%23e9dfb8%22 stroke-width=%221.1%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 /%3E%3Cpath d=%22M-8-33C-10-46-15-53-22.5-54C-22.5-44-16-33-6-29Z%22 fill=%22%232f8a46%22 /%3E%3Cpath d=%22M8-33C10-46 15-53 22.5-54C22.5-44 16-33 6-29Z%22 fill=%22%232f8a46%22 /%3E%3Cpath d=%22M-8.5-34C-12-48-10-58-5.5-66C-1-57 1-46 1-33Z%22 fill=%22%2346a553%22 /%3E%3Cpath d=%22M8.5-34C12-47 11-55 7.5-62C2-55-1-45-1-33Z%22 fill=%22%2357b75c%22 /%3E%3Cpath d=%22M-9.5-38C-10-24-10.5-12-10.5-4Q-10.5 2.5-4 2.5H4Q10.5 2.5 10.5-4C10.5-12 10-24 9.5-38Z%22 fill=%22url(%23k1)%22 /%3E%3Cpath d=%22M-9-37L0-30L9-37%22 fill=%22none%22 stroke=%22%235fae4d%22 stroke-width=%221.6%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 /%3E%3Cpath d=%22M-5.8-1V-7M5.8-1V-8%22 fill=%22none%22 stroke=%22%23e2e6c4%22 stroke-width=%221%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 /%3E%3Ccircle cx=%22-4.1%22 cy=%22-21%22 r=%223.036%22 fill=%22%23fff%22 stroke=%22%232a2118%22 stroke-width=%220.8280000000000001%22/%3E%3Ccircle cx=%22-3.3%22 cy=%22-20.6%22 r=%221.518%22 fill=%22%232a2118%22/%3E%3Ccircle cx=%22-2.81424%22 cy=%22-21.3036%22 r=%220.51612%22 fill=%22%23fff%22/%3E%3Ccircle cx=%224.1%22 cy=%22-21%22 r=%223.036%22 fill=%22%23fff%22 stroke=%22%232a2118%22 stroke-width=%220.8280000000000001%22/%3E%3Ccircle cx=%224.8999999999999995%22 cy=%22-20.6%22 r=%221.518%22 fill=%22%232a2118%22/%3E%3Ccircle cx=%225.385759999999999%22 cy=%22-21.3036%22 r=%220.51612%22 fill=%22%23fff%22/%3E%3Cellipse cx=%22-6.492%22 cy=%22-17.32%22 rx=%221.748%22 ry=%221.1960000000000002%22 fill=%22%23ff8f86%22 opacity=%22.85%22/%3E%3Cellipse cx=%226.492%22 cy=%22-17.32%22 rx=%221.748%22 ry=%221.1960000000000002%22 fill=%22%23ff8f86%22 opacity=%22.85%22/%3E%3Cpath d=%22M-2.9440000000000004 -18.148H2.9440000000000004Q2.668 -13.639999999999997 0 -13.639999999999997Q-2.668 -13.639999999999997 -2.9440000000000004 -18.148Z%22 fill=%22%237a1f24%22 stroke=%22%232a2118%22 stroke-width=%220.644%22 stroke-linejoin=%22round%22/%3E%3Cellipse cx=%220%22 cy=%22-14.927999999999999%22 rx=%221.564%22 ry=%221.104%22 fill=%22%23ff7b7b%22/%3E%3C/svg%3E" },
+  anni: { name: "Anni", pic: "data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%22-25 -53 50 50%22%3E%3Crect x=%22-25%22 y=%22-53%22 width=%2250%22 height=%2250%22 fill=%22%238fdcff%22/%3E%3Cpath d=%22M0-53C8-53 11.5-45 13.5-36C15.5-28 21-24 21-14C21-3.5 11.5 2.5 0 2.5C-11.5 2.5-21-3.5-21-14C-21-24-15.5-28-13.5-36C-11.5-45-8-53 0-53Z%22 fill=%22%233c8444%22 /%3E%3Cg transform=%22translate(0 -24.5) scale(.83) translate(0 24.5)%22%3E%3Cpath d=%22M0-53C8-53 11.5-45 13.5-36C15.5-28 21-24 21-14C21-3.5 11.5 2.5 0 2.5C-11.5 2.5-21-3.5-21-14C-21-24-15.5-28-13.5-36C-11.5-45-8-53 0-53Z%22 fill=%22%23dcee8e%22/%3E%3C/g%3E%3Ccircle cx=%220%22 cy=%22-10.5%22 r=%228%22 fill=%22%2394592f%22/%3E%3Cellipse cx=%22-2.6%22 cy=%22-13.5%22 rx=%222.3%22 ry=%221.6%22 fill=%22%23c58a57%22 transform=%22rotate(-30 -2.6 -13.5)%22/%3E%3Cellipse cx=%22-5%22 cy=%22-33%22 rx=%222.205%22 ry=%222.6019%22 fill=%22%232a2118%22/%3E%3Ccircle cx=%22-4.2943999999999996%22 cy=%22-33.9261%22 r=%220.8379000000000001%22 fill=%22%23fff%22/%3E%3Cpath d=%22M2.48 -32.055Q5 -35.94 7.52 -32.055%22 fill=%22none%22 stroke=%22%232a2118%22 stroke-width=%221.5750000000000002%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 /%3E%3Cellipse cx=%22-7.73%22 cy=%22-28.8%22 rx=%221.9949999999999999%22 ry=%221.3650000000000002%22 fill=%22%23ff8f86%22 opacity=%22.85%22/%3E%3Cellipse cx=%227.73%22 cy=%22-28.8%22 rx=%221.9949999999999999%22 ry=%221.3650000000000002%22 fill=%22%23ff8f86%22 opacity=%22.85%22/%3E%3Cpath d=%22M-3.3600000000000003 -29.744999999999997H3.3600000000000003Q3.045 -24.599999999999998 0 -24.599999999999998Q-3.045 -24.599999999999998 -3.3600000000000003 -29.744999999999997Z%22 fill=%22%237a1f24%22 stroke=%22%232a2118%22 stroke-width=%220.735%22 stroke-linejoin=%22round%22/%3E%3Cellipse cx=%220%22 cy=%22-26.07%22 rx=%221.785%22 ry=%221.26%22 fill=%22%23ff7b7b%22/%3E%3C/svg%3E" },
+  marian: { name: "Marian", color: "#2f5fd0" },
+  lilly: { name: "Lilly", color: "#a3338f" }
+};
+const EVERYONE = Object.keys(PEOPLE), ADMIN = "nico";
+let me = null; // wer dieses Gerät benutzt
 
 const CATS = ["Obst & Gemüse", "Brot & Backwaren", "Kühlregal", "Fleisch & Fisch", "Tiefkühl", "Vorräte", "Getränke", "Süßes & Snacks", "Drogerie", "Haushalt", "Sonstiges"];
 let NEW_RULES;
@@ -447,18 +422,11 @@ const ICONS = {
   sun: "M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4",
   trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5", heart: "M12 20S4 15 4 9.3A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 8 2.3C20 15 12 20 12 20z",
   moon: "M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z", auto: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v18M12 8l5.5-2.500M12 12.5l8.5-3.5M12 17l8-3.5", check: "M5 12.5l4.5 4.5L19 7.5",
+  person: "M9 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 19.5c.3-3.3 2.9-5 6.5-5s6.2 1.7 6.5 5M15.5 5.3a3.5 3.5 0 0 1 0 6.4M17.8 14.9c2.1.7 3.5 2.2 3.7 4.6",
   sliders: "M4 8h9M19 8h1M4 16h1M11 16h9M16 10.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM8 18.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
   more: "M5 12h.01M12 12h.01M19 12h.01", move: "M4 9h15M15 5l4 4M20 15H5M9 19l-4-4", plus: "M12 5v14M5 12h14", grip: "M5 8h14M5 12h14M5 16h14", up: "M6 15l6-6 6 6", down: "M6 9l6 6 6-6", list: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"
 };
-// Avocado allein = nur für mich, Lauch und Avocado = für alle
-const AVOCADO = '<path d="M12 2.5c3 0 4 3 4.7 5.7.7 2.6 2.8 4 2.8 7.3 0 3.7-3.4 6-7.5 6s-7.5-2.3-7.5-6c0-3.300 2.100-4.700 2.800-7.300C8 5.500 9 2.500 12 2.500z" fill="#3c8444"/><path d="M12 4.800c1.800 0 2.500 2.300 3 4.400.7 2.700 2.500 3.900 2.500 6.300 0 2.600-2.500 4.200-5.500 4.200s-5.500-1.600-5.500-4.200c0-2.400 1.800-3.600 2.500-6.300.5-2.100 1.200-4.400 3-4.400z" fill="#dcee8e"/><circle cx="12" cy="15.300" r="2.900" fill="#94592f"/><circle cx="10.300" cy="9.700" r=".95" fill="#2a2118"/><circle cx="13.700" cy="9.700" r=".95" fill="#2a2118"/>';
-const LEEK = '<path d="M3.300 10C1.500 7 .8 4.500 1 2.500 3.200 3.500 4.600 5.500 5 8M8.700 10c1.800-3 2.500-5.500 2.300-7.500C8.800 3.500 7.400 5.500 7 8" fill="#2f8a46"/><path d="M4.200 10C3.700 6 4.500 3 6 1c1.500 2 2.300 5 1.800 9z" fill="#57b75c"/><path d="M3 9h6v10.500a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="#fffef2" stroke="#8ccc5e" stroke-width=".9"/><path d="M3 9h6v2.500H3z" fill="#8ccc5e"/><circle cx="4.800" cy="14.500" r=".85" fill="#2a2118"/><circle cx="7.200" cy="14.500" r=".85" fill="#2a2118"/>';
 function icon(name) {
-  if (name === "solo" || name === "duo") {
-    const box = document.createElement("template");
-    box.innerHTML = name === "solo" ? `<svg class="pic" viewBox="3.5 1 17 22" aria-hidden="true">${AVOCADO}</svg>` : `<svg class="pic" viewBox="0 0 28 23" aria-hidden="true">${LEEK}<g transform="translate(7.500 0)">${AVOCADO}</g></svg>`;
-    return box.content.firstChild;
-  }
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), path = document.createElementNS(svg.namespaceURI, "path");
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("aria-hidden", "true");
@@ -467,29 +435,39 @@ function icon(name) {
   svg.append(path);
   return svg;
 }
-const who = own => el("span", { className: "who", title: own ? "Nur für mich" : "Für alle" }, icon(own ? "solo" : "duo"));
+const face = id => {
+  const { name, pic, color } = PEOPLE[id];
+  const node = el("span", { className: "face", title: name }, pic ? el("img", { src: pic, alt: "" }) : name[0]);
+  if (color) node.style.background = color;
+  return node;
+};
+const inOrder = members => EVERYONE.filter(id => members.includes(id));
+const who = members => el("span", { className: "who" }, ...inOrder(members).map(face));
+const nameList = names => names.length > 1 ? `${names.slice(0, -1).join(", ")} und ${names.at(-1)}` : names[0];
+function seenBy(members) {
+  const others = inOrder(members).filter(id => id !== me).map(id => PEOPLE[id].name);
+  return !others.length ? "Nur für dich sichtbar" : others.length === EVERYONE.length - 1 ? "Für alle vier sichtbar" : `Sichtbar für ${nameList(["dich", ...others])}`;
+}
 // Knopf nur mit Symbol bzw. Menüzeile mit Symbol und Text
 const iconBtn = (name, onclick, label, className = "icon") => { const b = btn("", onclick, className, label); b.append(icon(name)); return b; };
-const menuBtn = (name, text, onclick, className = "") => { const b = btn("", onclick, className, text); b.append(icon(name), text); return b; };
+const menuBtn = (name, text, onclick, className = "") => { const b = btn("", onclick, className, text); b.append(typeof name === "string" ? icon(name) : name, text); return b; };
 document.querySelectorAll("[data-icon]").forEach(n => n.tagName === "I" ? n.replaceWith(icon(n.dataset.icon)) : n.append(icon(n.dataset.icon)));
 
-let code, lists = [], items = [], templates = [], known = new Map(), settings = {}, favorites = new Map();
+let code = "", lists = [], items = [], templates = [], known = new Map(), settings = {}, favorites = new Map();
 // Reihenfolge je Liste (= Laden)
 const orderOf = () => [...new Set([...(activeList()?.order || settings.order || []).filter(c => CATS.includes(c)), ...CATS])];
 let activeId = null, loaded = false, stopItems, stopFavs, onName, timer, lock;
-// Gemeinsame Daten liegen online unter lists/<Code>, private nur auf dem Gerät unter private
-const ownIds = new Set(); // private Listen
-const root = own => own ? ["private"] : ["lists", code];
-const isOwn = (id = activeId) => ownIds.has(id);
-const listDoc = id => doc(db, ...root(isOwn(id)), "listen", id);
-const sub = (id, name) => collection(db, ...root(isOwn(id)), "listen", id, name);
+// listen/<Liste>: name, members (wer sie sieht), owners (wer Personen ändern und löschen darf)
+const membersOf = id => lists.find(l => l.id === id)?.members || [me];
+const listDoc = id => doc(db, "listen", id);
+const sub = (id, name) => collection(db, "listen", id, name);
+const history = () => collection(db, "personen", me, "verlauf");
+const settingsDoc = () => doc(db, "personen", me, "einstellungen", "app");
 const favRef = () => sub(activeId, "favoriten");
 
-const col = (name, own = false) => collection(db, ...root(own), name);
 const itemsRef = () => sub(activeId, "artikel");
 const byAge = ref => query(ref, orderBy("createdAt"));
 const read = snap => snap.docs.map(d => ({ id: d.id, ...d.data() }));
-const stripTemplate = ({ id, own, ...data }) => data;
 const strip = ({ id, ...data }) => data;
 const norm = name => name.trim().toLowerCase();
 const key = name => "a-" + encodeURIComponent(norm(name));
@@ -560,51 +538,228 @@ function onError(error) {
   showNetwork();
   setTimeout(() => { problem = ""; showNetwork(); }, 10000);
 }
-// Nur wenn die gemeinsamen Listen gesperrt sind, stimmt der Zugangscode nicht
-function onDenied(error) {
-  if (error.code !== "permission-denied") return onError(error);
-  localStorage.removeItem("code");
-  alert("Kein Zugriff. Prüfe den Zugangscode und die Firestore-Regeln.");
-  location.href = location.pathname;
+// Beobachten mit Geduld: Direkt nach dem Anlegen oder Freigeben kennt der Server die Rechte manchmal noch nicht
+function watch(id, makeRef, next) {
+  let stop = () => {}, tries = 0, ended = false, retry;
+  const run = () => {
+    if (ended) return;
+    stop = onSnapshot(makeRef(), snap => { tries = 0; next(snap); }, error => {
+      if (ended || !lists.some(l => l.id === id)) return;
+      if (error.code === "permission-denied" && tries++ < 6) retry = setTimeout(run, 400 * tries);
+      else onError(error);
+    });
+  };
+  Promise.resolve(fresh.get(id)).then(run);
+  return () => { ended = true; clearTimeout(retry); stop(); };
 }
+const fresh = new Map(); // gerade angelegte Listen, bis der Server sie kennt
 
-// Gemeinsame und private Daten getrennt laden und zusammenführen
-const parts = { shared: { lists: [], known: [], templates: [] }, own: { lists: [], known: [], templates: [] } };
-let sharedReady = false, ownReady = false;
+let listsReady = false, stops = [];
 let openName = "", leaving = null; // leaving: Liste, die man gerade selbst löscht
+const sorted = found => found.sort((a, b) => a.createdAt - b.createdAt);
 function merge() {
-  known = new Map([...parts.shared.known, ...parts.own.known].map(k => [k.id, k]));
-  templates = [...parts.shared.templates, ...parts.own.templates.map(t => ({ ...t, own: true }))];
-  ownIds.clear();
-  parts.own.lists.forEach(l => ownIds.add(l.id));
-  lists = [...parts.shared.lists, ...parts.own.lists].sort((a, b) => a.createdAt - b.createdAt);
-  if (!sharedReady) return;
+  if (!listsReady) return;
   const wanted = activeId || localStorage.getItem("list"), found = lists.find(l => l.id === wanted);
-  if (!found && wanted && !ownReady) return; // zuletzt offene Liste könnte privat sein
   loaded = true;
   watchCounts();
   if (found) openName = found.name;
-  else if (activeId && leaving !== activeId) toast(`„${openName}“ gibt es nicht mehr. Jemand hat die Liste gelöscht oder privat gemacht.`);
+  else if (activeId && leaving !== activeId) toast(`„${openName}“ ist für dich nicht mehr sichtbar. Die Liste wurde gelöscht oder nicht mehr mit dir geteilt.`);
   if (!found) leaving = null;
   const next = (found || lists[0])?.id || null;
   if (next !== activeId || !next) select(next); else { renderTabs(); render(); }
 }
-function listen(own, onFail) {
-  const part = own ? parts.own : parts.shared, set = (name, after) => snap => { part[name] = read(snap); after?.(); merge(); };
-  return [
-    onSnapshot(query(col("history", own), orderBy("count", "desc"), limit(200)), set("known"), onFail),
-    onSnapshot(byAge(col("vorlagen", own)), set("templates"), onFail),
-    onSnapshot(byAge(col("listen", own)), set("lists", () => { if (own) ownReady = true; else sharedReady = true; }), onFail)
+
+function start(name) {
+  me = name;
+  localStorage.setItem("me", me);
+  $("gate").hidden = true;
+  const mine = where("members", "array-contains", me);
+  stops = [
+    onSnapshot(settingsDoc(), snap => { settings = snap.data() || {}; render(); }, onError),
+    onSnapshot(query(history(), orderBy("count", "desc"), limit(200)), snap => { known = new Map(read(snap).map(k => [k.id, k])); render(); }, onError),
+    onSnapshot(query(collection(db, "vorlagen"), mine), snap => templates = sorted(read(snap)), onError),
+    onSnapshot(query(collection(db, "listen"), mine), snap => { lists = sorted(read(snap)); listsReady = true; merge(); }, onError)
   ];
+  render();
+  moveOldData().catch(error => error.code === "permission-denied" ? console.warn("Kein Umzug alter Daten", error) : onError(error));
 }
 
-function start(value) {
-  code = value.split("#").pop().replaceAll("/", "").trim();
-  localStorage.setItem("code", code);
-  $("gate").hidden = true;
-  onSnapshot(doc(db, "lists", code), snap => { settings = snap.data() || {}; render(); }, onDenied);
-  listen(true, onError);
-  listen(false, onDenied);
+// Name wurde freigegeben: nichts mehr anzeigen und neu wählen lassen
+function stopAll() {
+  [...stops, ...countStops.values()].forEach(stop => stop());
+  stopItems?.(); stopFavs?.();
+  countStops.clear(); counts.clear();
+  document.querySelectorAll("dialog[open]").forEach(d => d.close());
+  me = activeId = null;
+  lists = []; items = []; templates = []; known = new Map(); favorites = new Map(); settings = {};
+  listsReady = loaded = false;
+  localStorage.removeItem("me");
+  $("toast").hidden = true;
+  $("content").hidden = $("form").hidden = $("cart").hidden = true;
+  $("empty").textContent = "";
+  renderTabs();
+}
+
+// ---- Anmeldung: unsichtbar im Hintergrund, der Name gehört zum Gerät ----
+let people = new Map(), stopPeople = null, claiming = false;
+const taken = id => people.has(id);
+const holds = id => people.get(id)?.uid === auth.currentUser?.uid;
+const SETUP = "Die Anmeldung ist in Firebase noch nicht fertig eingerichtet. Schalte dort die anonyme Anmeldung ein und veröffentliche die neuen Regeln.";
+const isStandalone = () => navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+function showGate(message = "") {
+  $("gate").hidden = false;
+  $("empty").textContent = "";
+  $("codeForm").hidden = !!code;
+  $("nameChoice").hidden = !code || !auth.currentUser || !peopleKnown;
+  const hint = isApple && !isStandalone() ? "Du bist gerade in Safari. Lege die App zuerst über „Teilen“ und „Zum Home-Bildschirm“ ab und wähle deinen Namen dort, denn Safari und die App zählen als zwei Geräte." : "";
+  $("gateMsg").textContent = message || (code ? hint : "");
+  $("gateMsg").hidden = !$("gateMsg").textContent;
+  $("names").replaceChildren(...EVERYONE.map(id => {
+    const b = btn("", () => claim(id), "", taken(id) ? `${PEOPLE[id].name}, schon vergeben` : PEOPLE[id].name);
+    b.append(face(id), PEOPLE[id].name, el("small", { textContent: taken(id) ? "vergeben" : "frei" }));
+    b.disabled = taken(id) || claiming;
+    return b;
+  }));
+  showNetwork();
+}
+
+let peopleKnown = false;
+function watchPeople() {
+  stopPeople?.();
+  stopPeople = onSnapshot(collection(db, "personen"), { includeMetadataChanges: true }, snap => {
+    people = new Map(read(snap).map(p => [p.id, p]));
+    const sure = !snap.metadata.fromCache;
+    if (sure || people.size) peopleKnown = true;
+    if (claiming) return;
+    const stored = localStorage.getItem("me"), mine = holds(stored) ? stored : EVERYONE.find(holds);
+    if (me && !holds(me) && sure) {
+      stopAll();
+      showGate("Dein Name wurde freigegeben. Wähle ihn neu, wenn du die App auf diesem Gerät weiter nutzen möchtest.");
+    } else if (!me && mine) start(mine);
+    else if (!me) showGate(sure || navigator.onLine ? "" : "Für den ersten Start brauchst du Internet.");
+    if ($("panel").open && $("panel").dataset.view === "people") showPeople();
+  }, error => {
+    console.error(error);
+    if (!me) showGate(error.code === "permission-denied" ? SETUP : "Keine Verbindung zur Datenbank.");
+    else onError(error);
+  });
+}
+
+async function signIn() {
+  if (auth.currentUser) { $("empty").textContent = "Lädt …"; return watchPeople(); }
+  if (!code) return showGate();
+  showGate("Einen Moment …");
+  try {
+    await signInAnonymously(auth);
+    watchPeople();
+  } catch (error) {
+    console.error(error);
+    showGate(error.code === "auth/network-request-failed" ? "Für den ersten Start brauchst du Internet. Lade die App danach neu." : SETUP);
+  }
+}
+
+async function claim(id) {
+  const { name } = PEOPLE[id];
+  if (!navigator.onLine) return showGate("Zum Auswählen brauchst du Internet.");
+  if (!confirm(`Bist du ${name}? Der Name wird fest mit diesem Gerät verbunden.`)) return;
+  claiming = true;
+  showGate("Einen Moment …");
+  const uid = auth.currentUser.uid, batch = fs.writeBatch(db);
+  batch.set(doc(db, "geraete", uid), { name: id, code });
+  batch.set(doc(db, "personen", id), { uid, since: Date.now() });
+  try {
+    await batch.commit();
+    navigator.storage?.persist?.(); // Browser bitten, die Anmeldung nicht aufzuräumen
+    claiming = false;
+    start(id);
+  } catch (error) {
+    console.error(error);
+    claiming = false;
+    if (error.code !== "permission-denied") return showGate("Das hat nicht geklappt. Prüfe deine Internetverbindung.");
+    const wasFree = !taken(id);
+    if (wasFree) { code = ""; localStorage.removeItem("code"); }
+    showGate(wasFree ? "Das hat nicht geklappt. Prüfe den Zugangscode oder ob der Name gerade vergeben wurde." : `${name} ist schon vergeben.`);
+  }
+}
+
+// Übersicht aller Personen, Nico kann Namen freigeben
+function showPeople() {
+  openPanel("Personen", EVERYONE.map(id => {
+    const { name } = PEOPLE[id], since = people.get(id)?.since;
+    const text = id === me ? "dieses Gerät" : taken(id) ? `vergeben${since ? ` seit ${new Date(since).toLocaleDateString("de-DE")}` : ""}` : "noch frei";
+    return el("div", { className: "line person" }, face(id), el("span", {}, name, el("small", { textContent: text })),
+      ...(me === ADMIN && id !== me && taken(id) ? [btn("Freigeben", () => release(id), "pill", `${name} freigeben`)] : []));
+  }));
+  $("panel").dataset.view = "people";
+}
+function release(id) {
+  const { name } = PEOPLE[id];
+  if (!confirm(`${name} freigeben? Das bisherige Gerät verliert den Zugriff. Danach kann ${name} den Namen auf einem Gerät neu wählen, die Listen bleiben erhalten.`)) return;
+  deleteDoc(doc(db, "personen", id)).then(() => toast(`${name} ist wieder frei.`)).catch(onError);
+}
+
+// ---- Umzug der Daten aus Version 2 ----
+async function moveOldData() {
+  moveDeviceLists();
+  if (!code || !["nico", "anni"].includes(me) || !navigator.onLine) return;
+  const base = ["lists", code], server = ref => fs.getDocsFromServer(ref).then(read);
+  // Bisherige gemeinsame Listen gehören Nico und Anni
+  const both = ["nico", "anni"];
+  for (const old of await server(collection(db, ...base, "listen"))) {
+    const from = doc(db, ...base, "listen", old.id), to = listDoc(old.id);
+    // Nur ein Gerät zieht um, auch wenn beide gleichzeitig starten
+    const mine = await fs.runTransaction(db, async t => {
+      const now = (await t.get(from)).data();
+      if (!now || (now.move && now.move.by !== me && Date.now() - now.move.at < 120000)) return false;
+      t.update(from, { move: { by: me, at: Date.now() } });
+      return true;
+    });
+    if (!mine) continue;
+    const { id, move, ...data } = old;
+    await setDoc(to, { ...data, members: both, owners: both });
+    for (const kind of ["artikel", "favoriten"]) {
+      const batch = writeBatch();
+      (await server(collection(from, kind))).forEach(({ id, ...entry }) => {
+        batch.set(doc(to, kind, id), entry);
+        batch.delete(doc(from, kind, id));
+      });
+      await batch.commit();
+    }
+    await deleteDoc(from);
+  }
+  for (const { id, ...data } of await server(collection(db, ...base, "vorlagen"))) {
+    const batch = writeBatch();
+    batch.set(doc(db, "vorlagen", id), { ...data, members: both });
+    batch.delete(doc(db, ...base, "vorlagen", id));
+    await batch.commit();
+  }
+  // Gelernte Kategorien übernimmt jeder für sich
+  const mineNow = await fs.getDoc(settingsDoc());
+  if (!mineNow.data()?.moved) {
+    const old = (await fs.getDoc(doc(db, ...base))).data() || {};
+    for (const { id, ...data } of await server(query(collection(db, ...base, "history"), orderBy("count", "desc"), limit(200)))) setDoc(doc(history(), id), data).catch(onError);
+    await setDoc(settingsDoc(), { moved: true, ...(old.hideSample && { hideSample: true }), ...(old.order && { order: old.order }) }, { merge: true });
+  }
+}
+// Private Listen lagen bisher nur auf dem Gerät. Sie gehören jetzt online nur dieser Person.
+function moveDeviceLists() {
+  const stored = localStorage.getItem("private");
+  if (!stored) return;
+  const entries = Object.entries(JSON.parse(stored)), jobs = [];
+  const put = (path, data) => jobs.push(setDoc(doc(db, ...path), data));
+  const existing = new Set(entries.filter(([path]) => /^private\/listen\/[^/]+$/.test(path)).map(([path]) => path.split("/")[2]));
+  for (const [path, data] of entries.sort(([a], [b]) => a.length - b.length)) {
+    const [, kind, id, ...rest] = path.split("/");
+    if (kind === "listen" && !existing.has(id)) continue;
+    if (kind === "listen") put(["listen", id, ...rest], rest.length ? data : { ...data, members: [me], owners: [me] });
+    if (kind === "vorlagen") put(["vorlagen", id], { ...data, members: [me] });
+    if (kind === "history") put(["personen", me, "verlauf", id], data);
+  }
+  localStorage.setItem("private-sicherung", stored); // bis alles bestätigt ist
+  localStorage.removeItem("private");
+  Promise.all(jobs).then(() => localStorage.removeItem("private-sicherung"), onError);
 }
 
 function select(id) {
@@ -616,17 +771,17 @@ function select(id) {
   if (id) localStorage.setItem("list", id);
   renderTabs();
   render();
-  if (id) stopItems = onSnapshot(byAge(itemsRef()), snap => { items = read(snap); render(); }, onError);
-  if (id) stopFavs = onSnapshot(favRef(), snap => { favorites = new Map(read(snap).map(f => [f.id, f])); render(); }, onError);
+  if (id) stopItems = watch(id, () => byAge(sub(id, "artikel")), snap => { items = read(snap); render(); });
+  if (id) stopFavs = watch(id, () => sub(id, "favoriten"), snap => { favorites = new Map(read(snap).map(f => [f.id, f])); render(); });
 }
 
 // Offene Artikel je Liste zählen
 const counts = new Map(), countStops = new Map();
 function watchCounts() {
   for (const [id, stop] of countStops) if (!lists.some(l => l.id === id)) { stop(); countStops.delete(id); counts.delete(id); }
-  lists.filter(l => !countStops.has(l.id)).forEach(l => countStops.set(l.id, onSnapshot(
-    query(sub(l.id, "artikel"), where("checked", "==", false)),
-    snap => { counts.set(l.id, snap.docs.length); renderTabs(); }, onError)));
+  lists.filter(l => !countStops.has(l.id)).forEach(l => countStops.set(l.id, watch(l.id,
+    () => query(sub(l.id, "artikel"), where("checked", "==", false)),
+    snap => { counts.set(l.id, snap.docs.length); renderTabs(); })));
 }
 
 let shownTab = null;
@@ -637,12 +792,12 @@ function renderTabs() {
       const n = counts.get(l.id), b = btn(l.name, () => select(l.id), l.id === activeId ? "active" : "", n ? `${l.name}, ${n} offen` : l.name);
       b.replaceChildren(el("span", { className: "label", textContent: l.name }));
       if (l.id === activeId) b.ariaCurrent = "true";
-      b.prepend(who(isOwn(l.id)));
-      b.ariaLabel += isOwn(l.id) ? ", nur für mich" : ", für alle";
+      b.prepend(who(l.members));
+      b.ariaLabel += ". " + seenBy(l.members);
       if (n) b.append(el("span", { className: "count", textContent: n }));
       return b;
     }),
-    btn("+ Neue Liste", () => ask("Neue Liste", "", createList, true), "new")
+    ...(me ? [btn("+ Neue Liste", () => ask("Neue Liste", "", createList, [me]), "new")] : [])
   );
   $("tabs").scrollLeft = left;
   const active = $("tabs").querySelector(".active");
@@ -654,43 +809,27 @@ function renderTabs() {
   showNetwork();
 }
 
-function createList(name, own) {
-  if (own) navigator.storage?.persist?.(); // Browser bitten, den Speicher nicht aufzuräumen
-  const ref = doc(col("listen", own)), data = { name, createdAt: Date.now() };
-  if (own) ownIds.add(ref.id);
-  setDoc(ref, data).catch(onError);
-  parts[own ? "own" : "shared"].lists.push({ id: ref.id, ...data });
+function createList(name, members = [me]) {
+  const ref = doc(collection(db, "listen")), data = { name, createdAt: Date.now(), members: inOrder([me, ...members]), owners: [me] };
+  const saved = setDoc(ref, data);
+  saved.catch(onError);
+  fresh.set(ref.id, Promise.race([saved.catch(() => {}), new Promise(done => setTimeout(done, 1500))]).then(() => fresh.delete(ref.id)));
   lists.push({ id: ref.id, ...data });
   select(ref.id);
   return ref.id;
 }
 
-// Sichtbarkeit wechseln: Liste mit Artikeln und Favoriten umziehen
-async function changeScope() {
-  const list = activeList(), own = isOwn(list.id);
-  if (!confirm(own ? `„${list.name}“ für alle sichtbar machen?` : `„${list.name}“ privat machen? Die Liste verschwindet bei allen anderen und ist nur noch auf diesem Gerät gespeichert.`)) return;
-  const batch = writeBatch(db), target = [...root(!own), "listen", list.id];
-  for (const name of ["artikel", "favoriten"]) {
-    const from = sub(list.id, name);
-    (await getDocs(from)).docs.forEach(d => {
-      batch.set(doc(db, ...target, name, d.id), d.data());
-      batch.delete(doc(from, d.id));
-    });
-  }
-  const { id, ...data } = list;
-  batch.set(doc(db, ...target), data);
-  batch.delete(listDoc(id));
-  // Erst abmelden, dann umziehen, damit keine Ansicht auf den alten Ort zeigt
-  stopItems?.(); stopFavs?.();
-  countStops.get(id)?.(); countStops.delete(id);
-  const [from, to] = own ? [parts.own, parts.shared] : [parts.shared, parts.own];
-  from.lists = from.lists.filter(l => l.id !== id);
-  to.lists = [...to.lists, list];
-  if (own) ownIds.delete(id); else ownIds.add(id);
-  const done = batch.commit();
-  select(id);
-  merge();
-  done.catch(onError);
+// Wer sieht die Liste? Ändern darf das nur, wem die Liste gehört
+const isOwner = list => (list.owners || []).includes(me);
+function changeMembers() {
+  const list = activeList();
+  if (isOwner(list)) return ask(`Wer sieht „${list.name}“?`, list.name, (name, members) => {
+    updateDoc(listDoc(list.id), { members, owners: list.owners.filter(id => members.includes(id)) }).catch(onError);
+    toast(`${seenBy(members)}.`);
+  }, list.members, false);
+  openPanel("Wer sieht die Liste?", [
+    ...inOrder(list.members).map(id => el("div", { className: "line person" }, face(id), el("span", {}, PEOPLE[id].name, el("small", { textContent: list.owners.includes(id) ? "kann Personen ändern" : "" })))),
+  ]);
 }
 
 const pair = item => [doc(itemsRef(), item.id), strip(item)];
@@ -800,7 +939,7 @@ function toggleFav({ name, amount = null, unit = "Stk.", category = "", note = "
 function showMove(item) {
   const others = lists.filter(l => l.id !== activeId);
   const from = doc(itemsRef(), item.id), data = strip(item);
-  openPanel(`„${item.name}“ verschieben`, others.length ? others.map(l => menuBtn(isOwn(l.id) ? "solo" : "duo", l.name, async () => {
+  openPanel(`„${item.name}“ verschieben`, others.length ? others.map(l => menuBtn(who(l.members), l.name, async () => {
     $("panel").close();
     const target = sub(l.id, "artikel"), there = read(await getDocs(target)).find(i => !i.checked && !item.checked && alike(i.name, item.name) && fuse(i, item));
     const to = doc(target, there?.id || item.id), run = fill => { const batch = writeBatch(db); fill(batch); batch.commit().catch(onError); };
@@ -812,7 +951,7 @@ function showMove(item) {
 
 let flashId = null; // neu hinzugefügter Artikel, wird kurz hervorgehoben
 function render() {
-  if (!code) return;
+  if (!me) return;
   const open = items.filter(i => !i.checked || staying.has(i.id)), done = items.filter(i => i.checked && !staying.has(i.id));
   $("content").hidden = $("form").hidden = !activeId;
   $("empty").textContent = !loaded ? "Lädt …" : !activeId ? "Lege mit „+ Neue Liste“ deine erste Liste an." : items.length ? "" : "Noch nichts auf der Liste. Trag unten deinen ersten Artikel ein.";
@@ -965,7 +1104,7 @@ function addItem(data, force, manual = false) {
   learn(data, 1, manual);
 }
 // Artikel merken. Selbst gewählte Kategorien haben Vorrang vor den Regeln
-const learn = (data, count, manual) => setDoc(doc(col("history", isOwn()), key(data.name)), { ...data, count: increment(count), ...(manual && { manual: true }) }, { merge: true });
+const learn = (data, count, manual) => setDoc(doc(history(), key(data.name)), { ...data, count: increment(count), ...(manual && { manual: true }) }, { merge: true });
 
 // Mehrere Löschungen kurz nacheinander lassen sich gemeinsam zurückholen
 let removed = [];
@@ -978,7 +1117,7 @@ function remove(pairs, message, after) {
   };
   write(pairs, (batch, ref) => batch.delete(ref)).catch(error => { onError(error); toast("Löschen hat nicht geklappt. Der Eintrag ist noch da."); });
   toast(!after && removed.length ? `${all.length} Artikel gelöscht.` : message, "Rückgängig", () => {
-    write(all, (batch, ref, data) => batch.set(ref, data)).catch(onError);
+    write([...all].reverse(), (batch, ref, data) => batch.set(ref, data)).catch(onError);
     after?.();
   });
   removed = after ? [] : all;
@@ -994,16 +1133,21 @@ function toast(message, action, run, checks = []) {
   timer = setTimeout(() => { $("toast").hidden = true; recent = []; removed = []; }, 6000);
 }
 
-function ask(title, value, done, scope = false) {
+// members: vorausgewählte Personen (ohne = keine Auswahl anzeigen)
+function ask(title, value, done, members = null, withName = true) {
   $("dlgTitle").textContent = title;
   $("listName").value = value;
-  $("scope").hidden = !scope;
-  $("scope").querySelector("input").checked = true;
-  $("scopeHint").hidden = true;
+  $("listName").hidden = !withName;
+  $("pick").hidden = $("pickHint").hidden = !members;
+  $("pick").replaceChildren(...(members ? EVERYONE.map(id => el("label", {},
+    el("input", { type: "checkbox", value: id, checked: id === me || members.includes(id), disabled: id === me }), face(id), id === me ? "Du" : PEOPLE[id].name)) : []));
+  showPicked();
   onName = done;
   $("dlg").returnValue = "";
   $("dlg").showModal();
 }
+const picked = () => [...$("pick").querySelectorAll("input:checked")].map(box => box.value);
+const showPicked = () => $("pickHint").textContent = seenBy(picked());
 
 // Fokus auf das Fenster selbst, sonst umrahmt iOS sofort den ersten Knopf
 function openSheet(id) {
@@ -1012,6 +1156,7 @@ function openSheet(id) {
 }
 
 function openPanel(title, nodes, close = "Fertig") {
+  delete $("panel").dataset.view;
   const top = $("panel").open && $("panel").firstChild?.textContent.startsWith(title) ? $("panel").scrollTop : 0;
   $("panel").replaceChildren(
     el("div", { className: "head" }, el("h3", { textContent: title }), btn(close, () => $("panel").close(), "strong")),
@@ -1078,7 +1223,8 @@ function moveTo(i, j) {
 function showTemplates() {
   openPanel("Vorlagen", [
     ...[...(settings.hideSample ? [] : [SAMPLE]), ...templates].map(t => el("div", { className: "line tpl" },
-      el("span", {}, t.name, el("small", { textContent: `${t.items.length} Artikel${t.own ? ", nur für mich" : ""}` })),
+      el("span", {}, t.name, el("small", { textContent: `${t.items.length} Artikel` })),
+      ...(t.members ? [who(t.members)] : []),
       btn("Hinzufügen", () => {
         $("panel").close();
         if (t.servings) return openRecipe(t);
@@ -1097,7 +1243,7 @@ function showTemplates() {
 // Neue Vorlage: aus einer Liste übernehmen oder selbst eintippen
 function newTemplate() {
   openPanel("Neue Vorlage", [
-    menuBtn("list", "Aus bestehender Liste", () => openPanel("Welche Liste?", lists.map(l => menuBtn(isOwn(l.id) ? "solo" : "duo", l.name, () => fromList(l))), "Abbrechen")),
+    menuBtn("list", "Aus bestehender Liste", () => openPanel("Welche Liste?", lists.map(l => menuBtn(who(l.members), l.name, () => fromList(l))), "Abbrechen")),
     menuBtn("edit", "Manuell eingeben", () => { $("panel").close(); openRecipe({ items: [] }, true); })
   ], "Abbrechen");
 }
@@ -1106,12 +1252,12 @@ async function fromList(list) {
   $("panel").close();
   const snap = await getDocs(byAge(sub(list.id, "artikel")));
   const content = read(snap).map(i => ({ name: i.name, amount: i.amount ?? null, unit: i.unit, category: i.category || guess(i.name), note: i.note || "" }));
-  openRecipe({ name: list.name, items: content, own: isOwn(list.id) }, true);
+  openRecipe({ name: list.name, items: content, members: list.members }, true);
 }
 
 function deleteTemplate(t) {
-  if (t !== SAMPLE) return remove([[doc(col("vorlagen", !!t.own), t.id), stripTemplate(t)]], `Vorlage „${t.name}“ gelöscht.`);
-  const hide = hideSample => setDoc(doc(db, "lists", code), { hideSample }, { merge: true });
+  if (t !== SAMPLE) return remove([[doc(db, "vorlagen", t.id), strip(t)]], `Vorlage „${t.name}“ gelöscht.`);
+  const hide = hideSample => setDoc(settingsDoc(), { hideSample }, { merge: true });
   hide(true);
   toast(`Vorlage „${t.name}“ gelöscht.`, "Rückgängig", () => hide(false));
 }
@@ -1173,10 +1319,10 @@ $("clear").onclick = () => {
 };
 
 function deleteList() {
-  const list = activeList(), own = isOwn(list.id);
-  if (!confirm(`Liste „${list.name}“ mit allen Artikeln löschen?`)) return;
+  const list = activeList();
+  if (!confirm(`Liste „${list.name}“ mit allen Artikeln löschen?${list.members.length > 1 ? " Sie verschwindet auch bei den anderen." : ""}`)) return;
   leaving = list.id;
-  remove([...items.map(pair), ...[...favorites.values()].map(f => [doc(favRef(), f.id), strip(f)]), [listDoc(list.id), strip(list)]], `Liste „${list.name}“ gelöscht.`, () => { if (own) ownIds.add(list.id); parts[own ? "own" : "shared"].lists.push(list); select(list.id); });
+  remove([...items.map(pair), ...[...favorites.values()].map(f => [doc(favRef(), f.id), strip(f)]), [listDoc(list.id), strip(list)]], `Liste „${list.name}“ gelöscht.`, () => { lists.push(list); select(list.id); });
 }
 
 function renameList() {
@@ -1193,17 +1339,18 @@ $("menuBtn").onclick = () => {
       menuBtn("doc", "Vorlagen", showTemplates),
       menuBtn("sort", "Reihenfolge im Laden", showOrder),
       menuBtn("edit", "Liste umbenennen", then(renameList)),
-      menuBtn(isOwn() ? "duo" : "solo", isOwn() ? "Für alle sichtbar machen" : "Privat machen", then(changeScope))
+      menuBtn(who(list.members), "Wer sieht die Liste?", isOwner(list) ? then(changeMembers) : changeMembers)
     ] : []),
     ...("wakeLock" in navigator ? [el("label", {}, icon("sun"), el("span", { textContent: "Bildschirm anlassen" }), awake)] : []),
     menuBtn("auto", "Darstellung", showThemes),
-    ...(list ? [menuBtn("trash", "Liste löschen", then(deleteList), "danger")] : [])
+    ...(me ? [menuBtn("person", me === ADMIN ? "Personen und Namen freigeben" : "Personen", showPeople)] : []),
+    ...(list && isOwner(list) ? [menuBtn("trash", "Liste löschen", then(deleteList), "danger")] : [])
   ]);
 };
-$("scope").onchange = event => $("scopeHint").hidden = event.target.value !== "own";
+$("pick").onchange = showPicked;
 $("dlg").onclose = () => {
   const name = $("listName").value.trim();
-  if ($("dlg").returnValue === "ok" && name) onName(name, !$("scope").hidden && document.querySelector("[name=scope]:checked").value === "own");
+  if ($("dlg").returnValue === "ok" && name) onName(name, picked());
 };
 
 // Rezept per Foto, die Texterkennung läuft auf dem Gerät
@@ -1638,7 +1785,7 @@ function scaled() {
 
 function listSelect(value, onchange) {
   const node = el("select", { onchange, ariaLabel: "Liste" },
-    ...lists.map(l => new Option(l.name + (isOwn(l.id) ? " (privat)" : ""), l.id)), new Option("Neue Liste", ""), new Option("Nicht hinzufügen", "-"));
+    ...lists.map(l => new Option(l.name + (l.members.length === 1 ? " (nur du)" : ""), l.id)), new Option("Neue Liste", ""), new Option("Nicht hinzufügen", "-"));
   node.value = value;
   return node;
 }
@@ -1686,7 +1833,7 @@ function openRecipe(template, change) {
   $("recipe").querySelectorAll(".addonly").forEach(node => node.hidden = !!editing);
   $("asTemplate").parentElement.hidden = !!template;
   $("ocr").textContent = "Fotos, Screenshots, PDF, Word- oder Textdateien. Du kannst mehrere auswählen.";
-  $("target").replaceChildren(...lists.map(l => new Option(l.name + (isOwn(l.id) ? " (privat)" : ""), l.id)), new Option("Neue Liste", ""));
+  $("target").replaceChildren(...lists.map(l => new Option(l.name + (l.members.length === 1 ? " (nur du)" : ""), l.id)), new Option("Neue Liste", ""));
   $("target").value = activeId || "";
   preview();
   recipeStart = recipeInput();
@@ -1696,6 +1843,7 @@ function openRecipe(template, change) {
 
 // Gleiche offene Zutaten werden zusammengezählt
 async function addIngredients(listId, content) {
+  await fresh.get(listId); // eine neue Liste muss der Server erst kennen
   const ref = sub(listId, "artikel");
   const existing = read(await getDocs(ref));
   content.reduce((all, data) => {
@@ -1723,11 +1871,11 @@ $("recipeAdd").onclick = () => {
   if (editing) {
     const old = new Map(editing.items.map(i => [norm(i.name), i]));
     const servings = num($("base").value);
-    const data = { name, items: ingredients().map(i => ({ ...old.get(norm(i.name)), ...i })), ...(servings && { servings }), createdAt: editing.createdAt || Date.now() };
+    const data = { name, items: ingredients().map(i => ({ ...old.get(norm(i.name)), ...i })), ...(servings && { servings }), createdAt: editing.createdAt || Date.now(), members: editing.members || membersOf(activeId) };
     if (!data.items.length) return alert("Bitte gib mindestens eine Zutat ein.");
-    if (editing.id) setDoc(doc(col("vorlagen", !!editing.own), editing.id), data);
-    else addDoc(col("vorlagen", !!editing.own), data);
-    if (editing === SAMPLE) setDoc(doc(db, "lists", code), { hideSample: true }, { merge: true });
+    if (editing.id) setDoc(doc(db, "vorlagen", editing.id), data);
+    else addDoc(collection(db, "vorlagen"), data);
+    if (editing === SAMPLE) setDoc(settingsDoc(), { hideSample: true }, { merge: true });
     return $("recipe").close();
   }
   if (step === 1) {
@@ -1741,9 +1889,9 @@ $("recipeAdd").onclick = () => {
     if (target !== "-") groups.set(target, [...(groups.get(target) || []), i]);
   });
   if (!groups.size) return $("recipeMsg").textContent = "Wähle für mindestens eine Zutat eine Liste.";
-  if ($("asTemplate").checked) addDoc(col("vorlagen", [...groups.keys()].every(id => id && isOwn(id))), { name, servings: base, items: ingredients(), createdAt: Date.now() });
+  if ($("asTemplate").checked) addDoc(collection(db, "vorlagen"), { members: EVERYONE.filter(id => [...groups.keys()].every(list => membersOf(list || activeId).includes(id))), name, servings: base, items: ingredients(), createdAt: Date.now() });
   if (groups.has("")) {
-    groups.set(createList(name, false), groups.get(""));
+    groups.set(createList(name, membersOf(activeId)), groups.get(""));
     groups.delete("");
   }
   $("recipe").close();
@@ -1789,18 +1937,26 @@ const showThemes = () => openPanel("Darstellung", THEMES.map(([value, symbol, te
   if (value === theme()) { const mark = icon("check"); mark.classList.add("check"); b.append(mark); }
   return b;
 }));
-function showNetwork() { $("status").textContent = problem || (navigator.onLine ? (isOwn() ? "Privat, nur auf diesem Gerät" : "Wird mit allen geteilt") : "Offline, Änderungen werden später übertragen"); }
+function showNetwork() { $("status").textContent = problem || (navigator.onLine ? (!me ? "" : activeId ? seenBy(membersOf(activeId)) : `Hallo ${PEOPLE[me].name}`) : "Offline, Änderungen werden später übertragen"); }
 addEventListener("online", showNetwork);
 addEventListener("offline", showNetwork);
 showNetwork();
 
-$("gate").onsubmit = event => { event.preventDefault(); if ($("code").value.trim()) start($("code").value); };
+$("codeForm").onsubmit = event => {
+  event.preventDefault();
+  const typed = $("code").value.split("#").pop().replaceAll("/", "").trim();
+  if (!typed) return;
+  try { code = decodeURIComponent(typed); } catch { code = typed; }
+  localStorage.setItem("code", code);
+  signIn();
+};
 function codeFromLink() {
   const raw = location.hash.slice(1);
   try { return decodeURIComponent(raw).trim(); } catch { return raw; }
 }
-const saved = codeFromLink() || localStorage.getItem("code");
-if (saved) start(saved); else $("gate").hidden = false;
+code = codeFromLink().replaceAll("/", "") || localStorage.getItem("code") || "";
+if (code) localStorage.setItem("code", code);
+const firstUser = onAuthStateChanged(auth, () => { firstUser(); signIn(); });
 </script>
 </body>
 </html>
