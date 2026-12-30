@@ -144,6 +144,7 @@ input.switch:checked::before{transform:translateX(20px)}
 .face img{display:block;width:100%;height:100%}
 .who .face{box-shadow:0 0 0 2px var(--ring,var(--fill))}
 .who .face+.face{margin-left:-7px}
+.face.more{background:var(--muted);font-size:11px}
 .active .who{--ring:var(--tint)}
 .menu .who,.target .who{--ring:var(--card)}
 .pick{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:16px;border:0}
@@ -239,7 +240,7 @@ textarea{display:block;width:100%;padding:12px 16px;resize:vertical}
     <button id="refresh" class="round" data-icon="refresh" aria-label="Aktualisieren"></button>
     <button id="menuBtn" class="round" data-icon="more" aria-label="Menü"></button>
   </div>
-  <div class="sub"><span id="status" role="status"></span><small>v3.0.0</small></div>
+  <div class="sub"><span id="status" role="status"></span><small>v3.1.0</small></div>
   <nav id="tabs" aria-label="Listen"></nav>
 </header>
 <main>
@@ -368,7 +369,15 @@ const PEOPLE = {
   marian: { name: "Marian", color: "#2f5fd0" },
   lilly: { name: "Lilly", color: "#a3338f" }
 };
-const EVERYONE = Object.keys(PEOPLE), ADMIN = "nico";
+const FIXED = Object.keys(PEOPLE), ADMIN = "nico";
+let EVERYONE = [...FIXED];
+// Weitere Personen, die Nico in der App angelegt hat
+const COLORS = ["#b4530f", "#0b7f95", "#7a4bd0", "#b3261e", "#3d6b1f", "#8a5a00"];
+function setProfiles(profiles) {
+  EVERYONE.filter(id => !FIXED.includes(id)).forEach(id => delete PEOPLE[id]);
+  profiles.sort((a, b) => a.createdAt - b.createdAt).forEach((p, i) => PEOPLE[p.id] = { name: p.name, color: COLORS[i % COLORS.length] });
+  EVERYONE = Object.keys(PEOPLE);
+}
 let me = null; // wer dieses Gerät benutzt
 
 const CATS = ["Obst & Gemüse", "Brot & Backwaren", "Kühlregal", "Fleisch & Fisch", "Tiefkühl", "Vorräte", "Getränke", "Süßes & Snacks", "Drogerie", "Haushalt", "Sonstiges"];
@@ -423,6 +432,7 @@ const ICONS = {
   trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5", heart: "M12 20S4 15 4 9.3A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 8 2.3C20 15 12 20 12 20z",
   moon: "M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z", auto: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v18M12 8l5.5-2.500M12 12.5l8.5-3.5M12 17l8-3.5", check: "M5 12.5l4.5 4.5L19 7.5",
   person: "M9 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 19.5c.3-3.3 2.9-5 6.5-5s6.2 1.7 6.5 5M15.5 5.3a3.5 3.5 0 0 1 0 6.4M17.8 14.9c2.1.7 3.5 2.2 3.7 4.6",
+  share: "M12 15V4M8 7.5L12 3.5l4 4M6 11H5v9h14v-9h-1",
   sliders: "M4 8h9M19 8h1M4 16h1M11 16h9M16 10.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM8 18.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
   more: "M5 12h.01M12 12h.01M19 12h.01", move: "M4 9h15M15 5l4 4M20 15H5M9 19l-4-4", plus: "M12 5v14M5 12h14", grip: "M5 8h14M5 12h14M5 16h14", up: "M6 15l6-6 6 6", down: "M6 9l6 6 6-6", list: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"
 };
@@ -437,16 +447,19 @@ function icon(name) {
 }
 const face = id => {
   const { name, pic, color } = PEOPLE[id];
-  const node = el("span", { className: "face", title: name }, pic ? el("img", { src: pic, alt: "" }) : name[0]);
+  const node = el("span", { className: "face", title: name }, pic ? el("img", { src: pic, alt: "" }) : [...name][0].toUpperCase());
   if (color) node.style.background = color;
   return node;
 };
 const inOrder = members => EVERYONE.filter(id => members.includes(id));
-const who = members => el("span", { className: "who" }, ...inOrder(members).map(face));
+const who = members => {
+  const ids = inOrder(members), shown = ids.length > 5 ? ids.slice(0, 4) : ids;
+  return el("span", { className: "who" }, ...shown.map(face), ...(ids.length > shown.length ? [el("span", { className: "face more", textContent: `+${ids.length - shown.length}` })] : []));
+};
 const nameList = names => names.length > 1 ? `${names.slice(0, -1).join(", ")} und ${names.at(-1)}` : names[0];
 function seenBy(members) {
   const others = inOrder(members).filter(id => id !== me).map(id => PEOPLE[id].name);
-  return !others.length ? "Nur für dich sichtbar" : others.length === EVERYONE.length - 1 ? "Für alle vier sichtbar" : `Sichtbar für ${nameList(["dich", ...others])}`;
+  return !others.length ? "Nur für dich sichtbar" : others.length === EVERYONE.length - 1 ? "Für alle sichtbar" : `Sichtbar für ${nameList(["dich", ...others])}`;
 }
 // Knopf nur mit Symbol bzw. Menüzeile mit Symbol und Text
 const iconBtn = (name, onclick, label, className = "icon") => { const b = btn("", onclick, className, label); b.append(icon(name)); return b; };
@@ -601,20 +614,21 @@ function stopAll() {
 }
 
 // ---- Anmeldung: unsichtbar im Hintergrund, der Name gehört zum Gerät ----
-let people = new Map(), stopPeople = null, claiming = false;
+let people = new Map(), stopPeople = null, stopProfiles = null, profilesKnown = false, claiming = false;
 const taken = id => people.has(id);
 const holds = id => people.get(id)?.uid === auth.currentUser?.uid;
 const SETUP = "Die Anmeldung ist in Firebase noch nicht fertig eingerichtet. Schalte dort die anonyme Anmeldung ein und veröffentliche die neuen Regeln.";
 const isStandalone = () => navigator.standalone || matchMedia("(display-mode: standalone)").matches;
 const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
+let lostNote = ""; // bleibt stehen, bis ein Name gewählt ist
 function showGate(message = "") {
   $("gate").hidden = false;
   $("empty").textContent = "";
   $("codeForm").hidden = !!code;
-  $("nameChoice").hidden = !code || !auth.currentUser || !peopleKnown;
+  $("nameChoice").hidden = !code || !auth.currentUser || !peopleKnown || !profilesKnown;
   const hint = isApple && !isStandalone() ? "Du bist gerade in Safari. Lege die App zuerst über „Teilen“ und „Zum Home-Bildschirm“ ab und wähle deinen Namen dort, denn Safari und die App zählen als zwei Geräte." : "";
-  $("gateMsg").textContent = message || (code ? hint : "");
+  $("gateMsg").textContent = message || lostNote || (code ? hint : "");
   $("gateMsg").hidden = !$("gateMsg").textContent;
   $("names").replaceChildren(...EVERYONE.map(id => {
     const b = btn("", () => claim(id), "", taken(id) ? `${PEOPLE[id].name}, schon vergeben` : PEOPLE[id].name);
@@ -628,18 +642,30 @@ function showGate(message = "") {
 let peopleKnown = false;
 function watchPeople() {
   stopPeople?.();
-  stopPeople = onSnapshot(collection(db, "personen"), { includeMetadataChanges: true }, snap => {
-    people = new Map(read(snap).map(p => [p.id, p]));
-    const sure = !snap.metadata.fromCache;
-    if (sure || people.size) peopleKnown = true;
-    if (claiming) return;
+  stopProfiles?.();
+  const profilesReady = () => {
+    profilesKnown = true;
+    if (me) { renderTabs(); if ($("panel").open && $("panel").dataset.view === "people") showPeople(); }
+    else if (peopleKnown && !$("gate").hidden && !claiming) showGate();
+  };
+  stopProfiles = onSnapshot(collection(db, "profile"), snap => { setProfiles(read(snap)); profilesReady(); checkPeople(); }, error => { console.error(error); profilesReady(); checkPeople(); });
+  let sure = false;
+  const checkPeople = () => {
+    if (claiming || !peopleKnown || !profilesKnown) return;
     const stored = localStorage.getItem("me"), mine = holds(stored) ? stored : EVERYONE.find(holds);
     if (me && !holds(me) && sure) {
       stopAll();
-      showGate("Dein Name wurde freigegeben. Wähle ihn neu, wenn du die App auf diesem Gerät weiter nutzen möchtest.");
-    } else if (!me && mine) start(mine);
+      lostNote = "Dein Name wurde freigegeben. Wähle ihn neu, wenn du die App auf diesem Gerät weiter nutzen möchtest.";
+      showGate();
+    } else if (!me && mine && PEOPLE[mine]) start(mine);
     else if (!me) showGate(sure || navigator.onLine ? "" : "Für den ersten Start brauchst du Internet.");
     if ($("panel").open && $("panel").dataset.view === "people") showPeople();
+  };
+  stopPeople = onSnapshot(collection(db, "personen"), { includeMetadataChanges: true }, snap => {
+    people = new Map(read(snap).map(p => [p.id, p]));
+    sure = !snap.metadata.fromCache;
+    if (sure || people.size) peopleKnown = true;
+    checkPeople();
   }, error => {
     console.error(error);
     if (!me) showGate(error.code === "permission-denied" ? SETUP : "Keine Verbindung zur Datenbank.");
@@ -673,6 +699,7 @@ async function claim(id) {
     await batch.commit();
     navigator.storage?.persist?.(); // Browser bitten, die Anmeldung nicht aufzuräumen
     claiming = false;
+    lostNote = "";
     start(id);
   } catch (error) {
     console.error(error);
@@ -686,13 +713,44 @@ async function claim(id) {
 
 // Übersicht aller Personen, Nico kann Namen freigeben
 function showPeople() {
-  openPanel("Personen", EVERYONE.map(id => {
+  const admin = me === ADMIN;
+  openPanel("Personen", [...EVERYONE.map(id => {
     const { name } = PEOPLE[id], since = people.get(id)?.since;
     const text = id === me ? "dieses Gerät" : taken(id) ? `vergeben${since ? ` seit ${new Date(since).toLocaleDateString("de-DE")}` : ""}` : "noch frei";
     return el("div", { className: "line person" }, face(id), el("span", {}, name, el("small", { textContent: text })),
-      ...(me === ADMIN && id !== me && taken(id) ? [btn("Freigeben", () => release(id), "pill", `${name} freigeben`)] : []));
-  }));
+      ...(admin && id !== me && taken(id) ? [btn("Freigeben", () => release(id), "pill", `${name} freigeben`)] : []),
+      ...(admin && !FIXED.includes(id) ? [iconBtn("trash", () => removePerson(id), `${name} entfernen`)] : []));
+  }), ...(admin ? [
+    menuBtn("plus", "Person hinzufügen", () => { $("panel").close(); ask("Neue Person", "", addPerson); }),
+    ...(code ? [menuBtn("share", "Einladungslink teilen", shareInvite)] : [])
+  ] : [])]);
   $("panel").dataset.view = "people";
+}
+async function addPerson(typed) {
+  const name = typed.slice(0, 20).trim();
+  if (EVERYONE.some(id => norm(PEOPLE[id].name) === norm(name))) return toast(`${name} gibt es schon.`);
+  try {
+    await addDoc(collection(db, "profile"), { name, createdAt: Date.now() });
+    showPeople();
+    toast(`${name} kann den Namen jetzt auswählen.`);
+  } catch (error) { onError(error); }
+}
+function removePerson(id) {
+  const { name } = PEOPLE[id];
+  if (!confirm(`${name} ganz entfernen? ${name} verliert den Zugriff. Listen, die nur ${name} sieht, kann danach niemand mehr öffnen.`)) return;
+  const batch = writeBatch();
+  if (taken(id)) batch.delete(doc(db, "personen", id));
+  batch.delete(doc(db, "profile", id));
+  batch.commit().then(() => toast(`${name} wurde entfernt.`)).catch(onError);
+}
+async function shareInvite() {
+  const url = location.origin + location.pathname + "#" + encodeURIComponent(code);
+  try {
+    if (navigator.share) return await navigator.share({ title: "Einkaufsliste", url });
+    await navigator.clipboard.writeText(url);
+    $("panel").close();
+    toast("Einladungslink kopiert.");
+  } catch (error) { if (error.name !== "AbortError") prompt("Einladungslink:", url); }
 }
 function release(id) {
   const { name } = PEOPLE[id];
@@ -1343,7 +1401,7 @@ $("menuBtn").onclick = () => {
     ] : []),
     ...("wakeLock" in navigator ? [el("label", {}, icon("sun"), el("span", { textContent: "Bildschirm anlassen" }), awake)] : []),
     menuBtn("auto", "Darstellung", showThemes),
-    ...(me ? [menuBtn("person", me === ADMIN ? "Personen und Namen freigeben" : "Personen", showPeople)] : []),
+    ...(me ? [menuBtn("person", me === ADMIN ? "Personen verwalten" : "Personen", showPeople)] : []),
     ...(list && isOwner(list) ? [menuBtn("trash", "Liste löschen", then(deleteList), "danger")] : [])
   ]);
 };
