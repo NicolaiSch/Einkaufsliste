@@ -65,6 +65,10 @@ h1{flex:1;font-size:clamp(26px,8.7vw,36px);line-height:1.2;font-weight:700;lette
 .round{flex:none;width:44px;border-radius:50%;background:var(--fill);display:grid;place-items:center}
 .sub{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px;font-size:15px;color:var(--muted)}
 .sub small{font-size:13px}
+/* Stand der Daten: grün = aktuell, gelb = Aktualisierung ausstehend */
+#sync{flex:0 0 100%;color:var(--ink)}
+#sync::before{content:"";display:inline-block;width:10px;height:10px;margin-right:7px;border-radius:50%;background:#f5b800;box-shadow:0 0 0 1px #0003}
+#sync.ok::before{background:#2fb950}
 .menu .check{margin-left:auto}
 #tabs{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:14px calc(-1*var(--side)) 0;padding:0 var(--side)}
 #tabs::-webkit-scrollbar{display:none}
@@ -336,7 +340,7 @@ textarea{display:block;width:100%;padding:12px 16px;resize:vertical}
     <button id="refresh" class="round" data-icon="refresh" aria-label="Aktualisieren"></button>
     <button id="menuBtn" class="round" data-icon="more" aria-label="Menü"></button>
   </div>
-  <div class="sub"><span id="status" role="status"></span><small>v3.4.0</small></div>
+  <div class="sub"><div id="sync" role="status" hidden></div><span id="status" role="status"></span><small>v3.5.0</small></div>
   <nav id="tabs" aria-label="Listen"></nav>
 </header>
 <main>
@@ -440,6 +444,12 @@ const firebaseConfig = {
   messagingSenderId: "940497517388",
   appId: "1:940497517388:web:e95a6cb0b7e66e5f2f2de9"
 };
+// Beim Start prüft Firebase die gespeicherte Anmeldung sonst zuerst im Netz und gibt so lange auch die gespeicherten Listen nicht frei.
+// „Kein Netz“ zu melden überspringt das, die Prüfung holt der Start danach im Hintergrund nach.
+const realFetch = window.fetch;
+let booting = true;
+window.fetch = (...args) => booting && /accounts:lookup|securetoken\.googleapis/.test(args[0]?.url || args[0])
+  ? Promise.reject(new TypeError("Prüfung folgt im Hintergrund")) : realFetch.apply(window, args);
 const app = initializeApp(firebaseConfig);
 const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] });
 const db = fs.initializeFirestore(app, {
@@ -574,7 +584,7 @@ document.querySelectorAll("[data-icon]").forEach(n => n.tagName === "I" ? n.repl
 let code = "", lists = [], items = [], templates = [], known = new Map(), settings = {}, favorites = new Map();
 // Reihenfolge je Liste (= Laden)
 const orderOf = () => [...new Set([...(activeList()?.order || settings.order || []).filter(c => CATS.includes(c)), ...CATS])];
-let activeId = null, loaded = false, stopItems, stopFavs, onName, timer, lock;
+let activeId = null, loaded = false, itemsReady = false, stopItems, stopFavs, onName, timer, lock;
 // listen/<Liste>: name, members (wer sie sieht), owners (wer Personen ändern und löschen darf)
 const membersOf = id => lists.find(l => l.id === id)?.members || [me];
 const listDoc = id => doc(db, "listen", id);
@@ -656,12 +666,52 @@ function onError(error) {
   showNetwork();
   setTimeout(() => { problem = ""; showNetwork(); }, 10000);
 }
+// ---- Stand der Daten: Grün erst, wenn der Server jede offene Abfrage bestätigt hat und nichts mehr zu senden ist ----
+const states = new Map();
+let current = false, syncTimer = 0;
+function listen(ref, next, fail) {
+  const id = {};
+  let first = true;
+  states.set(id, false);
+  const stop = onSnapshot(ref, { includeMetadataChanges: true }, snap => {
+    states.set(id, !snap.metadata.fromCache && !snap.metadata.hasPendingWrites);
+    if (first || snap.docChanges().length) { first = false; next(snap); }
+    showSync();
+  }, fail);
+  return () => { stop(); states.delete(id); showSync(); };
+}
+function showSync() {
+  const ok = !!me && navigator.onLine && listsReady && states.size > 0 && [...states.values()].every(Boolean);
+  if (ok || !current || !navigator.onLine || !me) return setSync(ok);
+  // Jeder Haken ist kurz unterwegs. Gelb erst, wenn es länger dauert.
+  syncTimer ||= setTimeout(() => setSync(false), 1200);
+}
+function setSync(ok) {
+  clearTimeout(syncTimer);
+  syncTimer = 0;
+  current = ok;
+  const text = ok ? "Alles aktuell" : navigator.onLine ? "Aktualisierung ausstehend" : "Offline, Aktualisierung ausstehend";
+  $("sync").hidden = !me;
+  $("sync").className = ok ? "ok" : "";
+  if ($("sync").textContent !== text) $("sync").textContent = text;
+}
+// Nach einer Pause kann die Verbindung unbemerkt tot sein: neu verbinden und bestätigen lassen
+let hiddenAt = 0;
+document.addEventListener("visibilitychange", async () => {
+  if (document.hidden) return hiddenAt = Date.now();
+  if (!me || !hiddenAt || Date.now() - hiddenAt < 15000) return;
+  setSync(false);
+  await fs.disableNetwork(db).catch(console.warn);
+  await fs.enableNetwork(db).catch(console.warn);
+  showSync();
+});
 // Beobachten mit Geduld: Direkt nach dem Anlegen oder Freigeben kennt der Server die Rechte manchmal noch nicht
 function watch(id, makeRef, next) {
   let stop = () => {}, tries = 0, ended = false, retry;
   const run = () => {
     if (ended) return;
-    stop = onSnapshot(makeRef(), snap => { tries = 0; next(snap); }, error => {
+    stop();
+    stop = listen(makeRef(), snap => { tries = 0; next(snap); }, error => {
       if (ended || !lists.some(l => l.id === id)) return;
       if (error.code === "permission-denied" && tries++ < 6) retry = setTimeout(run, 400 * tries);
       else onError(error);
@@ -690,16 +740,18 @@ function merge() {
 function start(name) {
   me = name;
   localStorage.setItem("me", me);
+  localStorage.setItem("uid", auth.currentUser.uid);
   $("gate").hidden = true;
   const mine = where("members", "array-contains", me);
   stops = [
     onSnapshot(settingsDoc(), snap => { settings = snap.data() || {}; render(); }, onError),
-    onSnapshot(query(history(), orderBy("count", "desc"), limit(200)), snap => { known = new Map(read(snap).map(k => [k.id, k])); render(); }, onError),
-    onSnapshot(query(collection(db, "vorlagen"), mine), snap => templates = sorted(read(snap)), onError),
-    onSnapshot(query(collection(db, "listen"), mine), snap => { lists = sorted(read(snap)); listsReady = true; merge(); }, onError)
+    listen(query(history(), orderBy("count", "desc"), limit(200)), snap => { known = new Map(read(snap).map(k => [k.id, k])); render(); }, onError),
+    listen(query(collection(db, "vorlagen"), mine), snap => templates = sorted(read(snap)), onError),
+    listen(query(collection(db, "listen"), mine), snap => { lists = sorted(read(snap)); listsReady = true; merge(); }, onError)
   ];
   render();
-  moveOldData().catch(error => error.code === "permission-denied" ? console.warn("Kein Umzug alter Daten", error) : onError(error));
+  showSync();
+  moveOldData().catch(error => ["permission-denied", "unavailable"].includes(error.code) ? console.warn("Kein Umzug alter Daten", error) : onError(error));
 }
 
 // Name wurde freigegeben: nichts mehr anzeigen und neu wählen lassen
@@ -712,6 +764,7 @@ function stopAll() {
   lists = []; items = []; templates = []; known = new Map(); favorites = new Map(); settings = {};
   listsReady = loaded = false;
   localStorage.removeItem("me");
+  showSync();
   $("toast").hidden = true;
   $("content").hidden = $("form").hidden = $("cart").hidden = true;
   $("empty").textContent = "";
@@ -791,7 +844,15 @@ function watchPeople() {
     if (me) { renderTabs(); if ($("panel").open && $("panel").dataset.view === "people") showPeople(); }
     else if (peopleKnown && !$("gate").hidden && !claiming) showGate();
   };
-  stopProfiles = onSnapshot(collection(db, "profile"), snap => { setProfiles(read(snap)); profilesReady(); checkPeople(); }, error => { console.error(error); profilesReady(); checkPeople(); });
+  stopProfiles = onSnapshot(collection(db, "profile"), snap => {
+    // Leerer Gerätespeicher heißt nicht, dass es keine weiteren Personen gibt
+    if (snap.docs.length || !snap.metadata.fromCache) {
+      setProfiles(read(snap));
+      localStorage.setItem("profiles", JSON.stringify(read(snap)));
+    }
+    profilesReady();
+    checkPeople();
+  }, error => { console.error(error); profilesReady(); checkPeople(); });
   let sure = false;
   const checkPeople = () => {
     if (claiming || !peopleKnown || !profilesKnown) return;
@@ -816,8 +877,19 @@ function watchPeople() {
   });
 }
 
+// Bekanntes Gerät: sofort mit den gespeicherten Listen beginnen, watchPeople() prüft den Namen danach
+function startStored() {
+  const stored = localStorage.getItem("me");
+  if (localStorage.getItem("uid") !== auth.currentUser.uid) return;
+  try { setProfiles(JSON.parse(localStorage.getItem("profiles")) || []); } catch {}
+  if (PEOPLE[stored]) start(stored);
+}
 async function signIn() {
-  if (auth.currentUser) { $("empty").textContent = "Lädt …"; return watchPeople(); }
+  if (auth.currentUser) {
+    $("empty").textContent = "Lädt …";
+    startStored();
+    return watchPeople();
+  }
   if (!code) return showGate();
   showGate("Einen Moment …");
   try {
@@ -969,11 +1041,12 @@ function select(id) {
   stopFavs?.();
   activeId = id;
   items = [];
+  itemsReady = false;
   favorites = new Map();
   if (id) localStorage.setItem("list", id);
   renderTabs();
   render();
-  if (id) stopItems = watch(id, () => byAge(sub(id, "artikel")), snap => { items = read(snap); render(); });
+  if (id) stopItems = watch(id, () => byAge(sub(id, "artikel")), snap => { items = read(snap); itemsReady = true; render(); });
   if (id) stopFavs = watch(id, () => sub(id, "favoriten"), snap => { favorites = new Map(read(snap).map(f => [f.id, f])); render(); });
 }
 
@@ -1156,7 +1229,7 @@ function render() {
   if (!me) return;
   const open = items.filter(i => !i.checked || staying.has(i.id)), done = items.filter(i => i.checked && !staying.has(i.id));
   $("content").hidden = $("form").hidden = !activeId;
-  $("empty").textContent = !loaded ? "Lädt …" : !activeId ? "Lege mit „+ Neue Liste“ deine erste Liste an." : items.length ? "" : "Noch nichts auf der Liste. Trag unten deinen ersten Artikel ein.";
+  $("empty").textContent = !loaded || (activeId && !itemsReady) ? "Lädt …" : !activeId ? "Lege mit „+ Neue Liste“ deine erste Liste an." : items.length ? "" : "Noch nichts auf der Liste. Trag unten deinen ersten Artikel ein.";
   $("open").replaceChildren(...orderOf().flatMap(cat => {
     const group = open.filter(i => (i.category || guess(i.name)) === cat);
     return group.length ? [el("div", {}, el("h2", { textContent: cat }), el("ul", {}, ...(activeId ? group.map(row) : [])))] : [];
@@ -2147,9 +2220,8 @@ const showThemes = () => openPanel("Darstellung", THEMES.map(([value, symbol, te
   if (value === theme()) { const mark = icon("check"); mark.classList.add("check"); b.append(mark); }
   return b;
 }));
-function showNetwork() { $("status").textContent = problem || (navigator.onLine ? (!me ? "" : activeId ? seenBy(membersOf(activeId)) : `Hallo ${PEOPLE[me].name}`) : "Offline, Änderungen werden später übertragen"); }
-addEventListener("online", showNetwork);
-addEventListener("offline", showNetwork);
+function showNetwork() { $("status").textContent = problem || (!me ? (navigator.onLine ? "" : "Offline") : activeId ? seenBy(membersOf(activeId)) : `Hallo ${PEOPLE[me].name}`); }
+["online", "offline"].forEach(type => addEventListener(type, () => { showNetwork(); showSync(); }));
 showNetwork();
 
 $("codeForm").onsubmit = event => {
@@ -2166,7 +2238,15 @@ function codeFromLink() {
 }
 code = codeFromLink().replaceAll("/", "") || localStorage.getItem("code") || "";
 if (code) localStorage.setItem("code", code);
-const firstUser = onAuthStateChanged(auth, () => { firstUser(); signIn(); });
+const firstUser = onAuthStateChanged(auth, () => {
+  firstUser();
+  booting = false;
+  window.fetch = realFetch;
+  signIn();
+  auth.currentUser?.reload?.().catch(error => {
+    if (/user-not-found|user-disabled|user-token-expired|invalid-user-token/.test(error.code)) auth.signOut().finally(() => location.reload());
+  });
+});
 </script>
 </body>
 </html>

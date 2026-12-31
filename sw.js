@@ -19,7 +19,8 @@ self.addEventListener("activate", event => event.waitUntil((async () => {
   await self.clients.claim();
 })()));
 
-// Seite: neueste Version aus dem Netz, nach 3 Sekunden oder ohne Netz die gespeicherte
+// Seite: neueste Version, wenn sie sofort da ist, sonst die gespeicherte. Die neue wird dann beim nächsten Start benutzt.
+// Der Knopf „Aktualisieren“ (?t=) wartet länger auf die neueste.
 async function page(event) {
   const cache = await caches.open(CACHE);
   const fresh = fetch(PAGE, { cache: "no-cache" }).then(async response => {
@@ -30,7 +31,7 @@ async function page(event) {
   event.waitUntil(fresh.catch(() => {}));
   const stored = await cache.match(PAGE);
   if (!stored) return fresh;
-  const wait = new Promise(resolve => setTimeout(() => resolve(stored), 3000));
+  const wait = new Promise(resolve => setTimeout(() => resolve(stored), event.request.url.includes("?t=") ? 3000 : 600));
   return Promise.race([fresh, wait]).catch(() => stored);
 }
 
